@@ -1,6 +1,7 @@
 """The agent, its limits and its log, with a scripted model. No network and no cost."""
 
 import copy
+import hashlib
 import json
 import re
 import shutil
@@ -106,7 +107,7 @@ def test_the_rules_of_the_skill_are_not_in_the_prompt_or_the_tools(full):
     model = script()
     start(model, full)
     prompt = " ".join(str(message.text) for message in model.seen[0])
-    prompt += agent.SYSTEM_PROMPT + agent.TASK + agent.SAMPLE_TASK + (full / "brief.json").read_text(encoding="utf-8")
+    prompt += agent.SYSTEM_PROMPT + agent.TASK + agent.SAMPLE_TASK + agent.REPAIR_TASK + agent.REVISE_TASK + (full / "brief.json").read_text(encoding="utf-8")
     skill = (full / SKILL.lstrip("/")).read_text(encoding="utf-8")
     for rule in (agent.TRANSITION, *agent.ID_PREFIX.values()):
         assert rule in skill
@@ -365,6 +366,59 @@ def test_the_place_of_a_defect_decides_whether_it_is_fixed():
     assert compare_defects([name, crashed], skipped) == ([name], [], [crashed])
     summary, table = "coverage.required_parts: missing: a summary", "coverage.required_parts: missing: a comparison table"
     assert compare_defects([summary, table], result("invalid_spec", [table], coverage__required_parts=False)) == ([summary], [], [])
+
+
+def test_a_revision_edits_a_copy_of_the_finished_outline_by_the_notes(full, outline):
+    find(outline, "agent-outcome")["content"]["limitation"] = "מגבלה לא ברורה"
+    raw = json.dumps(outline, ensure_ascii=False).encode()
+    model = script(call("read_file", **READ_SKILL), edit("מגבלה לא ברורה", "מגבלה חדשה וברורה"), build())
+    notes = "- agent-outcome: the limitation is unclear.\n"
+    report = start(model, full, revise={"outline": raw, "notes": notes, "source": "runs/old/deck_v1.spec.json"})
+    assert report["status"] == "passed" and [r["kind"] for r in report["rounds"]] == ["first_build"]
+    revision = report["revision"]
+    assert revision["changes"] == ["agent-outcome: changed content.limitation"] and revision["review_notes"] == [notes.strip()]
+    assert revision["of"] == "runs/old/deck_v1.spec.json" and revision["outline_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert notes.strip() in str(model.seen[0][-1].text) and "revision" in [event["event"] for event in events(full)]
+
+
+def test_a_revision_without_a_build_is_not_a_success(full, outline):
+    raw = json.dumps(outline, ensure_ascii=False).encode()
+    report = start(script(), full, revise={"outline": raw, "notes": "- x", "source": "s"})
+    assert report["status"] == "agent_stopped" and report["deck"] is None and report["revision"]["changes"] == []
+
+
+def test_a_revision_that_changes_nothing_is_not_a_success(full, outline):
+    raw = json.dumps(outline, ensure_ascii=False).encode()
+    source = f"{full}/runs/old/deck_v1.spec.json"
+    report = start(script(build()), full, revise={"outline": raw, "notes": f"- see {source}", "source": source})
+    assert report["status"] == "nothing_revised" and report["deck"] is None and report["outline_of_the_deck"] is None
+    assert report["remaining_defects"] == ["the outline is the same as before the revision"]
+    assert str(full) not in json.dumps(report["revision"]) and "revision starts from" in report["skill_evidence"]["note"]
+    assert events(full)[-1]["status"] == "nothing_revised"
+
+
+def test_a_failed_build_of_a_revision_is_repaired(full, outline):
+    find(outline, "agent-outcome")["content"]["limitation"] = "מגבלה לא ברורה"
+    raw, long = json.dumps(outline, ensure_ascii=False).encode(), "משפט ארוך מאוד שלא נכנס לכרטיס " * 12
+    model = script(edit("מגבלה לא ברורה", long), build(), edit(long, "מגבלה חדשה"), build())
+    report = start(model, full, revise={"outline": raw, "notes": "- x", "source": "s"})
+    assert report["status"] == "passed" and report["used"]["repairs"] == 1
+    assert report["revision"]["changes"] == ["agent-outcome: changed content.limitation"]
+
+
+@pytest.mark.parametrize("arguments", [["--revise", "o.json"], ["--notes", "n.md"], ["--sample", "--revise", "o.json", "--notes", "n.md"], ["--revise", "o.json", "--notes", "empty.md"]])
+def test_wrong_revision_arguments_stop_before_any_cost(arguments, tmp_path, monkeypatch):
+    import run_agent
+
+    (tmp_path / "o.json").write_text("{}")
+    (tmp_path / "n.md").write_text("- x")
+    (tmp_path / "empty.md").write_text(" \n")
+    monkeypatch.setattr(run_agent, "ROOT", tmp_path)
+    monkeypatch.setattr(run_agent, "run", lambda *a, **k: pytest.fail("the agent was started"))
+    monkeypatch.setattr("sys.argv", ["run_agent.py", *arguments])
+    with pytest.raises(SystemExit) as stop:
+        run_agent.main()
+    assert stop.value.code == 2
 
 
 def test_earlier_runs_are_hidden(full):

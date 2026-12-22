@@ -42,7 +42,10 @@ The library versions are the ones of the course environment; nothing was upgrade
 ```bash
 .venv/bin/python run_agent.py --sample   # small trial: five slides, without the coverage checks
 .venv/bin/python run_agent.py            # the full deck from workspace/brief.json
+.venv/bin/python run_agent.py --revise <outline.json> --notes <notes.md>   # correct a finished deck after a review
 ```
+
+`--revise` is for errors that people find in a deck that passed the checks. The agent gets a copy of the finished outline and the notes of the reviewers, is told to edit only what the notes concern, and builds a new deck within the same limits. The run report lists the notes next to every change, and a run that changed nothing ends as `nothing_revised`. The checks cannot tell whether a note was handled or whether another field changed without need, so the new deck is reviewed again.
 
 One Deep Agent reads the brief and the Skill, writes `outline.json` and calls `build_deck`. Each run gets a new folder, `workspace/runs/<time>/`, with the outline, every deck version, a report per round (`rounds/`), the run report and a sanitized log (`trace.jsonl`).
 
@@ -58,7 +61,7 @@ One Deep Agent reads the brief and the Skill, writes `outline.json` and calls `b
 | Time | 20 minutes, checked before every model call (one call can take up to 15 minutes, and the client may repeat it once after a network or server error) | `time_limit` |
 | Estimated cost | $2, checked before every model call; only for models with a price in `trace.py` (`gpt-5.4`) | `cost_limit` |
 
-Other endings are `passed`, `agent_stopped` (the agent gave up; code reminds it at most twice), `agent_error` and `interrupted`. Every ending except `passed` lists the remaining defects. A defect counts as fixed only when its check ran again and passed in the same place; otherwise the report lists it under `still_failing_in_another_way` or `not_confirmed_as_fixed`, or, after a pass, under `removed_with_their_slide` when the slide is gone. There is no evaluator model. deepagents would summarize a very long conversation with extra calls that are not counted; with `gpt-5.4` this starts at about 890,000 tokens in one conversation, which costs more than the default limit.
+Other endings are `passed`, `agent_stopped` (the agent gave up; code reminds it at most twice), `nothing_revised` (a revision that changed nothing), `agent_error` and `interrupted`. Every ending except `passed` lists the remaining defects. A defect counts as fixed only when its check ran again and passed in the same place; otherwise the report lists it under `still_failing_in_another_way` or `not_confirmed_as_fixed`, or, after a pass, under `removed_with_their_slide` when the slide is gone. There is no evaluator model. deepagents would summarize a very long conversation with extra calls that are not counted; with `gpt-5.4` this starts at about 890,000 tokens in one conversation, which costs more than the default limit.
 
 `skill_evidence` in the run report shows whether the agent read the whole Skill before it wrote the outline, and how many slides follow two rules that appear only in the Skill (the slide IDs and the opening of the transitions). The exact outline of a deck that passed is its `.spec.json` file. After the last build the agent gets at most two more model calls to sum up, and its tools are refused. Its summary is stored apart and never affects the status.
 

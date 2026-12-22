@@ -1,6 +1,6 @@
 # Changes between the runs
 
-What people changed by hand, and why. No slide and no outline was edited by hand: every fix went into the Skill or the code, and the agent then created the deck again. The budget below is an estimate from the token counts.
+What people changed by hand, and why. No slide was edited by hand, and one label was edited by hand in the outline (see "Manual change" at the end). Up to full run 5 every fix went into the Skill or the code, and the agent then created the deck again. The next correction was different: people wrote 18 review notes, most of them with the new wording, and the agent applied them to the finished outline. The budget below is an estimate from the token counts.
 
 | Run | Mode | Result | Cost |
 |---|---|---|---|
@@ -10,8 +10,16 @@ What people changed by hand, and why. No slide and no outline was edited by hand
 | `20261222-165458` | full, 22 slides | `failed_after_repairs` | $0.64 |
 | `20261222-170618` | full, 22 slides | `agent_error`: the API account ran out of credit | $0.52 |
 | `20261222-173207` | full, 22 slides | `passed` in the first build; the review below found an error the checks had missed | $0.40 |
+| `20261222-181004` | full, 22 slides | `passed` after one repair; corrected after the review below | $0.68 |
+| `20261222-182429` | revision of the deck of full run 5 by 18 review notes | `passed` in the first build | $0.36 |
 | `demo-crowded-20261222-173752` | failure demo on the outline of full run 4 | `passed` after one repair | $0.09 |
 | `demo-missing-level-20261222-173752` | failure demo on the outline of full run 4 | `passed` | $0.27 |
+| `demo-path-20261222-182849` | failure demo, offline | `passed` | $0 |
+| `demo-crowded-20261222-182854` | failure demo on the outline of `20261222-182429` | `passed` after one repair | $0.08 |
+| `demo-missing-level-20261222-182854` | failure demo on the outline of `20261222-182429` | `passed`; the agent wrote the three missing slides again | $0.29 |
+| `manual-20261222-open-03-label` | one label corrected in the outline, deck built again by code | `passed` | $0 |
+
+Total: about $4.22.
 
 ## After trial 1
 
@@ -77,6 +85,33 @@ Changes in the code:
 - Reports: a defect is not called fixed when its example did not run again, or when its whole level was removed.
 - Demos: an outline that already has defects is refused, and the path demo also compares the content of files outside the folder.
 
-With these checks the outline of full run 4 no longer passes, so its deck is not the final one. The same is true for the outlines of the two paid demos, so they run again on the final outline.
+With these checks the outline of full run 4 no longer passes, so its deck is not the final one. The same is true for the outlines of the two paid demos, so they ran again later on the outline of `20261222-182429`.
 
 Changes in `SKILL.md`: print the answer of an agent with `.text`; `search_catalog` returns the ID and the title of each course; the code of level 2 defines and uses `route`; slide 2 also presents the scenario.
+
+## After full run 5
+
+The deck passed all the checks. A technical review of every slide (with the help of a separate AI reviewer that ran the code) found errors that the checks cannot see. The main ones:
+
+- `orch-01`, `orch-02`: `route` can return `END`, but `END` was missing in the list of targets, so that branch failed with `KeyError`. The shown input never reached it.
+- `bb-01`: a tool request was described as an alternative to `AIMessage`, and it is part of it.
+- `proc-03`: described checks that do not exist and left out the checks of the saved file.
+- `cmp-01`: unclear cells in the column of what each level saves.
+
+A new full run writes every slide again, so it can lose good slides and bring new errors. The deck was therefore corrected through the outline:
+
+- `run_agent.py --revise`: the agent gets a copy of the finished outline and the review notes, edits it and builds a new deck.
+- The notes are in `review/notes_20261222-181004.md`. They contain the corrected wording, so the text of most of these fields comes from the review and not from the agent's own writing. Under note 17 (the name of level 4) the agent adapted several sentences by itself.
+- One field changed without a note that asks for it: the title of `harness-01`. All other text is unchanged from full run 5.
+- The slide IDs of the revision come from full run 5, and two of its three transitions were reworded (`agent-01` by note 8, `harness-01` under note 17). The evidence that the Skill shaped the outline is therefore in the report of `20261222-181004`.
+- The run report of `20261222-182429` lists the notes and every changed field. All 18 notes were checked in the new outline.
+
+The three failure demos ran again on the outline of `20261222-182429` and passed. In the missing-level demo the count of repair rounds is 0: the outline was rejected before any deck was built, and only corrections after the first deck count as repair rounds.
+
+## Manual change: one label in the outline
+
+Note 17 of the review used the short name of level 4, so the agent shortened the label in the diagram of `open-03`. The assignment and the Skill call this level "מסגרת עבודה לסוכן".
+
+- Changed by hand in a copy of the outline of `20261222-182429`: `open-03`, label of the fourth layer, "מסגרת עבודה" to "מסגרת עבודה לסוכן". Nothing else.
+- `rebuild.py` then built the whole deck again from that outline, without a model. All the checks passed, and a comparison of the texts and notes of both decks shows only this difference.
+- The result, `manual-20261222-open-03-label`, is the final deck. The failure demos ran on the outline before this change of one label.

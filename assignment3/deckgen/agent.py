@@ -15,8 +15,8 @@ from deepagents.profiles import GeneralPurposeSubagentProfile, HarnessProfile, r
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import tool
 
-from .control import BuildLoop, Limits, save_json
-from .trace import PRICES, RunStopped, Trace, TraceMiddleware, clean
+from .control import BuildLoop, Limits, outline_changes, save_json
+from .trace import PRICES, RunStopped, Trace, TraceMiddleware, clean, clean_all
 
 DEFAULT_MODEL = "gpt-5.4"
 SKILL_PATH = "/skills/four-levels-he-deck/SKILL.md"
@@ -39,6 +39,11 @@ Write the outline to /{folder}/outline.json and build it as sample.pptx."""
 REPAIR_TASK = """The presentation described in /brief.json already has an outline, /{folder}/outline.json, but its build failed.
 Repair the outline as the skill describes and build it again as deck.pptx. The defects:
 {defects}"""
+
+REVISE_TASK = """The presentation described in /brief.json already has a complete outline, /{folder}/outline.json.
+The finished slides were reviewed. Correct the outline by the notes below and keep everything they do not concern.
+Send many edit_file calls together in one message. Build as deck.pptx only after all the notes are handled. The notes:
+{notes}"""
 
 
 def openai_model(name: str) -> BaseChatModel:
@@ -97,11 +102,16 @@ def run(
     run_id: str | None = None,
     broken_outline: bytes | None = None,
     injected_failure: str | None = None,
+    revise: dict | None = None,
 ) -> dict:
     """One full run in its own new folder. Returns the run report, which is also saved there.
 
     Only for the failure demonstrations: with `broken_outline`, code builds that outline first and the agent repairs it.
     `injected_failure` says what was broken on purpose; it goes into the report and is not told to the agent.
+
+    `revise` corrects a finished deck after a review by people: {"outline": bytes, "notes": str, "source": str}. The agent
+    edits a copy of that outline by the notes. The checks cannot tell whether a note was handled, so the report lists the
+    notes next to every change that was made. A revision without any change ends as `nothing_revised`.
     """
     workspace, limits = workspace.resolve(), limits or Limits()
     run_id = run_id or datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -126,6 +136,10 @@ def run(
         if loop.passed:
             raise ValueError("the injected failure was not detected, so there is nothing to repair")
         task = REPAIR_TASK.format(folder=folder, defects="\n".join(answer["failed"]))
+    if revise is not None:
+        (workspace / folder / "outline.json").write_bytes(revise["outline"])
+        task = REVISE_TASK.format(folder=folder, notes=revise["notes"].strip())
+        trace.write("revision", source=revise["source"], notes=revise["notes"])
     messages = [{"role": "user", "content": task}]
     status, stopped, statement, reminders = None, None, "", 0
     try:
@@ -147,7 +161,7 @@ def run(
         statement = ""
         status, stopped = "interrupted" if isinstance(error, KeyboardInterrupt) else "agent_error", clean(f"{type(error).__name__}: {error}", workspace)[:500]
     model_name = getattr(model, "model_name", type(model).__name__)
-    return _report(loop, trace, model_name, _status(loop, trace, status), stopped, statement, sample, injected_failure)
+    return _report(loop, trace, model_name, _status(loop, trace, status), stopped, statement, sample, injected_failure, revise)
 
 
 def _file_facts(workspace: Path, path: str) -> dict:
@@ -169,19 +183,31 @@ def _status(loop: BuildLoop, trace: Trace, stopped_as: str | None) -> str:
     return "agent_stopped"
 
 
-def _report(loop: BuildLoop, trace: Trace, model_name: str, status: str, stopped: str | None, statement: str, sample: bool, injected_failure: str | None) -> dict:
+def _report(loop: BuildLoop, trace: Trace, model_name: str, status: str, stopped: str | None, statement: str, sample: bool, injected_failure: str | None, revise: dict | None = None) -> dict:
     last = loop.rounds[-1] if loop.rounds else None
     remaining = ["build_deck did not produce a result"]
     if last:
         remaining = last["failed"] + loop.not_confirmed()
+    evidence, revision, passed = skill_evidence(loop, trace), None, loop.passed
+    if revise is not None:
+        changes = outline_changes(revise["outline"], (loop.workspace / loop.folder / "outline.json").read_bytes())
+        if passed and not changes:  # the source outline already passes the checks, so a build alone proves nothing
+            status, passed, remaining = "nothing_revised", False, ["the outline is the same as before the revision"]
+        evidence["note"] = "A revision starts from a finished outline: the IDs and transitions may come from it or from the notes."
+        revision = {
+            "of": revise["source"],
+            "outline_sha256": hashlib.sha256(revise["outline"]).hexdigest(),
+            "review_notes": revise["notes"].strip().splitlines(),
+            "changes": changes,
+        }
     report = {
         "status": status,
         "model": model_name,
         "sample": sample,
         "injected_failure": injected_failure,
-        "deck": last["path"] if loop.passed else None,
-        "outline_of_the_deck": last["path"].replace(".pptx", ".spec.json") if loop.passed else None,
-        "remaining_defects": [] if loop.passed else remaining,
+        "deck": last["path"] if passed else None,
+        "outline_of_the_deck": last["path"].replace(".pptx", ".spec.json") if passed else None,
+        "remaining_defects": [] if passed else remaining,
         "stopped_by": stopped,
         "limits": vars(loop.limits),
         "used": {
@@ -195,9 +221,11 @@ def _report(loop: BuildLoop, trace: Trace, model_name: str, status: str, stopped
             "refused_builds": loop.refused,
         },
         "rounds": loop.rounds,
-        "skill_evidence": skill_evidence(loop, trace),
+        "skill_evidence": evidence,
         "agent_statement": {"note": "Written by the model. Not evidence and not used for the status.", "text": clean(statement, loop.workspace)[:1500]},
     }
+    if revision is not None:
+        report["revision"] = clean_all(revision, loop.workspace)
     save_json(loop.workspace / loop.folder / "run_report.json", report)
     trace.write("end", status=report["status"], used=report["used"])
     return report

@@ -1,0 +1,235 @@
+{
+  "deck_title": "דוגמת בדיקה (לא להגשה)",
+  "language": "he",
+  "scenario": "עוזר קורס שקורא catalog.json",
+  "slides": [
+    {
+      "id": "T1",
+      "title": "דוגמת בדיקה: תבניות המצגת",
+      "section": "opening",
+      "kind": "title",
+      "notes": "זו הערת מרצה לבדיקה בלבד. היא מסבירה מה רואים בשקופית, איך הקוד מתחבר לשלב הקודם ומה המגבלה שלו, באורך שמתאים לטווח המילים שנקבע מראש.",
+      "source_ids": [
+        "LAB1"
+      ],
+      "content": {
+        "subtitle": "קובץ לבדיקת העיצוב בלבד, לא המצגת להגשה (create_agent, 20-24 שקופיות)",
+        "presenters": "דוגמת בדיקה"
+      }
+    },
+    {
+      "id": "T2",
+      "title": "הסבר: עברית עם English, מספרים (20-24) וסוגריים",
+      "section": "opening",
+      "kind": "bullets",
+      "notes": "זו הערת מרצה לבדיקה בלבד. היא מסבירה מה רואים בשקופית, איך הקוד מתחבר לשלב הקודם ומה המגבלה שלו, באורך שמתאים לטווח המילים שנקבע מראש.",
+      "source_ids": [
+        "LAB1",
+        "DOC_AGENTS"
+      ],
+      "content": {
+        "purpose": "explain",
+        "bullets": [
+          "הפונקציה `create_agent` מחזירה גרף מקומפל (LangGraph).",
+          "המודל מחזיר `tool_calls`; הקוד שלכם מפעיל את search_catalog().",
+          "הכלי @tool, הקובץ SKILL.md והנתיב /skills/ באותו משפט.",
+          "עד 40 קריאות מודל, גרסה 0.6.8, ו-100% מהבדיקות (כולל RTL)."
+        ]
+      }
+    },
+    {
+      "id": "T3",
+      "title": "תרשים: ארבע שכבות",
+      "section": "opening",
+      "kind": "diagram",
+      "notes": "זו הערת מרצה לבדיקה בלבד. היא מסבירה מה רואים בשקופית, איך הקוד מתחבר לשלב הקודם ומה המגבלה שלו, באורך שמתאים לטווח המילים שנקבע מראש.",
+      "source_ids": [
+        "LAB1"
+      ],
+      "content": {
+        "style": "layers",
+        "items": [
+          {
+            "label": "אבני בניין",
+            "detail": "`ChatOpenAI`, הודעות ו-`@tool`"
+          },
+          {
+            "label": "תזמור",
+            "detail": "`StateGraph`: מצב, צמתים וקשתות"
+          },
+          {
+            "label": "סוכן",
+            "detail": "`create_agent`: לולאה מוכנה"
+          },
+          {
+            "label": "מסגרת עבודה",
+            "detail": "`create_deep_agent`: תכנון וקבצים"
+          }
+        ]
+      }
+    },
+    {
+      "id": "T4",
+      "title": "מנגנון: תיאור פעולה עם @tool",
+      "section": "building_blocks",
+      "kind": "mechanism",
+      "notes": "זו הערת מרצה לבדיקה בלבד. היא מסבירה מה רואים בשקופית, איך הקוד מתחבר לשלב הקודם ומה המגבלה שלו, באורך שמתאים לטווח המילים שנקבע מראש.",
+      "source_ids": [
+        "LAB1",
+        "DOC_TOOLS"
+      ],
+      "content": {
+        "transition": "משפט מעבר לדוגמה: מהקריאה הבודדת ל-`StateGraph` שמנהל את הסדר.",
+        "bullets": [
+          "ה-docstring הופך לתיאור שהמודל קורא.",
+          "ה-type hints הופכים לסכימת הקלט.",
+          "המודל רק מבקש פעולה; הקוד מפעיל אותה."
+        ],
+        "api": "llm = ChatOpenAI(model=\"gpt-5.4\")\nllm_with_tools = llm.bind_tools(\n    [search_catalog]\n)\nreply = llm_with_tools.invoke(text)\nreply.tool_calls  # requests only"
+      }
+    },
+    {
+      "id": "T5",
+      "title": "קוד: הכלי search_catalog() רץ ללא מודל",
+      "section": "building_blocks",
+      "kind": "code",
+      "notes": "זו הערת מרצה לבדיקה בלבד. היא מסבירה מה רואים בשקופית, איך הקוד מתחבר לשלב הקודם ומה המגבלה שלו, באורך שמתאים לטווח המילים שנקבע מראש.",
+      "source_ids": [
+        "LAB1"
+      ],
+      "content": {
+        "takeaway": "הכלי הוא פונקציית Python רגילה, ולכן אפשר לבדוק אותו בלי מודל.",
+        "code": "import json\nfrom pathlib import Path\n\nfrom langchain_core.tools import tool\n\nCATALOG = json.loads(Path(\"catalog.json\").read_text())\n\n\n@tool\ndef search_catalog(topic: str) -> list[str]:\n    \"\"\"Return the IDs of courses about a topic.\"\"\"\n    found = []\n    for course in CATALOG:\n        if topic in course[\"topics\"]:\n            found.append(course[\"id\"])\n    return found",
+        "depends_on": [],
+        "input": "args = {\"topic\": \"agents\"}\nprint(search_catalog.name)\nprint(search_catalog.invoke(args))",
+        "expected_output": "search_catalog\n['AI101', 'LG201', 'DA301']",
+        "output_kind": "measured",
+        "code_origin": "new"
+      }
+    },
+    {
+      "id": "T6",
+      "title": "תוצאה, מגבלה ומקרה שימוש",
+      "section": "building_blocks",
+      "kind": "outcome",
+      "notes": "זו הערת מרצה לבדיקה בלבד. היא מסבירה מה רואים בשקופית, איך הקוד מתחבר לשלב הקודם ומה המגבלה שלו, באורך שמתאים לטווח המילים שנקבע מראש.",
+      "source_ids": [
+        "LAB1",
+        "DOC_MODELS"
+      ],
+      "content": {
+        "expected_result": "רשימת מזהים, למשל `AI101` ו-`LG201`.",
+        "limitation": "המודל לא מפעיל את הכלי בעצמו; בלי לולאה מקבלים רק `tool_calls`.",
+        "use_case": "קריאה אחת או שתיים, כשרוצים שליטה מלאה בכל צעד.",
+        "developer_responsibility": "הלולאה, הטיפול בשגיאות והגבלת מספר הקריאות."
+      }
+    },
+    {
+      "id": "T7",
+      "title": "טבלה: סדר העמודות מימין לשמאל",
+      "section": "comparison",
+      "kind": "table",
+      "notes": "זו הערת מרצה לבדיקה בלבד. היא מסבירה מה רואים בשקופית, איך הקוד מתחבר לשלב הקודם ומה המגבלה שלו, באורך שמתאים לטווח המילים שנקבע מראש.",
+      "source_ids": [
+        "LAB1",
+        "LAB4"
+      ],
+      "content": {
+        "columns": [
+          "רמה",
+          "API מרכזי",
+          "מה נחסך",
+          "מה נשאר"
+        ],
+        "rows": [
+          [
+            "אבני בניין",
+            "`ChatOpenAI`, `@tool`",
+            "חיבור אחיד לספקים",
+            "הלולאה כולה"
+          ],
+          [
+            "תזמור",
+            "`StateGraph`",
+            "ניהול מצב ו-checkpoints",
+            "תכנון הגרף"
+          ],
+          [
+            "סוכן",
+            "`create_agent`",
+            "לולאת מודל וכלים",
+            "כלים, הרשאות ובדיקות"
+          ],
+          [
+            "מסגרת עבודה",
+            "`create_deep_agent`",
+            "תכנון, קבצים והאצלה",
+            "כוונה, גבולות ואימות"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "T8",
+      "title": "תהליך: מה-brief עד הקובץ",
+      "section": "process",
+      "kind": "diagram",
+      "notes": "זו הערת מרצה לבדיקה בלבד. היא מסבירה מה רואים בשקופית, איך הקוד מתחבר לשלב הקודם ומה המגבלה שלו, באורך שמתאים לטווח המילים שנקבע מראש.",
+      "source_ids": [
+        "LAB4",
+        "DOC_SKILLS"
+      ],
+      "content": {
+        "style": "flow",
+        "items": [
+          {
+            "label": "קריאת brief",
+            "detail": "הסוכן קורא את ה-Skill ואת המקורות"
+          },
+          {
+            "label": "outline",
+            "detail": "כתיבת `outline.json` ובדיקת סכימה"
+          },
+          {
+            "label": "בנייה",
+            "detail": "הכלי `build_deck` יוצר קובץ אחד"
+          },
+          {
+            "label": "בדיקה",
+            "detail": "פתיחה מחדש ובדיקות קבלה"
+          },
+          {
+            "label": "תיקון",
+            "detail": "עד 2 סבבים, עם דוח לכל סבב"
+          }
+        ]
+      }
+    },
+    {
+      "id": "T9",
+      "title": "מקורות",
+      "section": "closing",
+      "kind": "sources",
+      "notes": "זו הערת מרצה לבדיקה בלבד. היא מסבירה מה רואים בשקופית, איך הקוד מתחבר לשלב הקודם ומה המגבלה שלו, באורך שמתאים לטווח המילים שנקבע מראש.",
+      "source_ids": [
+        "LAB1"
+      ],
+      "content": {
+        "entries": [
+          "LAB1",
+          "LAB2",
+          "LAB3",
+          "LAB4",
+          "DOC_MODELS",
+          "DOC_TOOLS",
+          "DOC_GRAPH",
+          "DOC_AGENTS",
+          "DOC_SKILLS",
+          "DOC_BACKENDS",
+          "DOC_DEEPAGENTS",
+          "DOC_MIDDLEWARE"
+        ]
+      }
+    }
+  ]
+}

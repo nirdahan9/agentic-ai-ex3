@@ -8,8 +8,11 @@ openai==2.34.0
 pydantic==2.13.3
 python-dotenv==1.2.2
 python-pptx==1.0.2
+# Rendering the exported PDF to images
+pypdfium2==5.2.0
 # Notebook
 ipykernel==7.2.0
 nbclient==0.11.0
 # Tests (not part of the course environment)
 pytest==9.2.0
+pytest-xdist==3.9.0

@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 .DS_Store
+assignment3/rebuilt/
 
 # Submission file (holds student IDs), not part of the repo
 submission.txt

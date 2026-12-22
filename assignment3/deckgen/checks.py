@@ -48,6 +48,17 @@ _PROSE_LEFTOVER = re.compile(
     r"|\{\{[^{}]*\}\}"
 )
 _CODE_LEFTOVER = re.compile(_ANYWHERE + r"|#\s*(?:(?:TODO|FIXME|XXX|TBD)\b|(?i:todo|fixme)\s*:|(?i:your|insert)\b[^\n]*\b(?i:here)\b)")
+NEEDS_MODEL = "needs a model"  # as `examples.not_measurable` says it
+RAN_WITH_FAKE = f"{NEEDS_MODEL}; the code ran with a fake model"
+# The main components of each level, as the assignment lists them. "Message" is part of AIMessage, HumanMessage, ToolMessage
+MAIN_COMPONENTS = {
+    "building_blocks": ("ChatOpenAI", "Message", "@tool"),
+    "orchestration": ("StateGraph",),
+    "agent": ("create_agent",),
+    "harness": ("create_deep_agent",),
+}
+ROUTING = "add_conditional_edges"  # must be called in the code of level 2: that code runs, so its routing function exists
+ROOM = dict.fromkeys(("code-input", "code-output"), "; at most 7 lines each, and 11 lines of input and output together")
 CONTENT_KINDS = {"bullets", "mechanism", "code", "outcome", "table", "diagram"}
 
 
@@ -57,7 +68,8 @@ class Check(BaseModel):
     passed: bool
     details: list[str] = []
     info: str = ""
-    not_checked: list[str] = []  # slides that this check had to skip because of another defect
+    not_checked: list[str] = []  # slides (or levels) that this check could not check
+    accepted: list[str] = []  # slides whose example is an illustration and did not run to its end
 
 
 def _check(group: str, name: str, problems: list[str], info: str = "", not_checked: list[str] | None = None) -> Check:
@@ -97,6 +109,18 @@ def _coverage(outline: Outline) -> list[Check]:
             problems.append(f"level '{level}' has {kinds.total()} content slides; at least {MIN_LEVEL_SLIDES} are required")
         problems += [f"level '{level}' has no '{kind}' slide" for kind in ("mechanism", "code", "outcome") if not kinds[kind]]
     checks.append(_check("coverage", "four_levels", problems))
+
+    problems = []
+    for level, names in MAIN_COMPONENTS.items():
+        shown = " ".join(slide.content.model_dump_json() for slide in slides if slide.section == level)
+        problems += [f"level '{level}': `{name}` is never shown; explain it on a slide of this level" for name in names if shown and name not in shown]
+    codes = [slide.content.code for slide in slides if slide.section == "orchestration" and slide.kind == "code"]
+    level_2 = [] if any(examples.syntax_error(code) for code in codes) else codes  # reported by the syntax check
+    if level_2 and not any(examples.calls(code, ROUTING) for code in level_2):
+        problems.append(f"level 'orchestration': the code slide never calls `{ROUTING}`; define a routing function there and use it")
+    absent = [f"level '{level}'" for level in MAIN_COMPONENTS if all(slide.section != level for slide in slides)]
+    absent += ["level 'orchestration'"] if not level_2 else []
+    checks.append(_check("coverage", "main_components", problems, not_checked=absent))
 
     sequence = [level for level, _ in groupby(slide.section for slide in slides if slide.section in LEVELS)]
     expected = [level for level in LEVELS if level in sequence]
@@ -183,7 +207,7 @@ def _completeness(outline: Outline, sources: dict[str, Source]) -> list[Check]:
 
 def check_examples(outline: Outline, catalog: Path) -> list[Check]:
     """Syntax of all the code; execution of every example that can run locally with a stable output."""
-    syntax, runs, programs, skipped, not_run = [], [], [], [], []
+    syntax, runs, programs, with_model, skipped, not_run = [], [], [], [], [], []
     for slide in outline.slides:
         parts = {"mechanism": ["api"], "code": ["code", "input"]}.get(slide.kind, [])
         broken = [(part, error) for part in parts if (error := examples.syntax_error(getattr(slide.content, part)))]
@@ -207,6 +231,19 @@ def check_examples(outline: Outline, catalog: Path) -> list[Check]:
         measured = slide.content.output_kind == "measured"
         if error := examples.syntax_error(program):
             runs.append(f"{slide.id}: not executed: the code it depends on is not valid: {error}")
+        elif not measured and (names := examples.undefined_names(program)):
+            runs.append(
+                f"{slide.id}: the example uses {', '.join(names)} and never defines or imports it; import it, define it, "
+                "or add the slide that defines it to depends_on"
+            )
+        elif not measured and examples.not_measurable(program) == NEEDS_MODEL:
+            if len(outline.slides) > MAX_SLIDES:
+                skipped.append(f"{slide.id}: {NEEDS_MODEL}; not tried: the outline has too many slides")
+                not_run.append(slide.id)
+            elif reason := examples.no_fake_run(program):
+                skipped.append(f"{slide.id}: {NEEDS_MODEL}; not tried: {reason}")
+            else:
+                with_model.append((slide, program))
         elif not measured and (reason := examples.not_measurable(program)):
             skipped.append(f"{slide.id}: {reason}")
         elif len(outline.slides) > MAX_SLIDES:
@@ -218,14 +255,41 @@ def check_examples(outline: Outline, catalog: Path) -> list[Check]:
         else:
             programs.append((slide, program))
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda item: _run_example(*item, catalog), programs))
-    for (slide, _), (problem, reason) in zip(programs, results):
+        results = pool.map(lambda item: _run_example(*item, catalog), programs)
+        results = [*results, *pool.map(lambda item: _try_with_fake_model(*item, catalog), with_model)]
+    for (slide, _), (problem, reason) in zip(programs + with_model, results):
         runs += [f"{slide.id}: {problem}"] if problem else []
         skipped += [f"{slide.id}: {reason}"] if reason else []
     measured = sum(slide.content.output_kind == "measured" for slide, _ in programs)
+    accepted = [item.split(": ")[0] for item in skipped if not item.endswith(RAN_WITH_FAKE)]
     info = f"{measured} measured examples executed; {len(skipped)} illustrations accepted without a measured output"
     info += f" ({'; '.join(skipped)})" if skipped else ""
-    return [_check("completeness", "code_syntax", syntax), _check("completeness", "measured_examples", runs, info, not_run)]
+    ran = _check("completeness", "measured_examples", runs, info, not_run)
+    ran.accepted = [slide_id for slide_id in accepted if slide_id not in not_run]
+    return [_check("completeness", "code_syntax", syntax), ran]
+
+
+def _try_with_fake_model(slide, program: str, catalog: Path) -> tuple[str | None, str | None]:
+    """The code must run and print something. Its output stays an illustration: no real model was asked.
+
+    A failure that may come from the fixed answers of the fake model is reported and is not a defect.
+    """
+    succeeded, output = examples.run_program(program, catalog, fake_model=True)
+    if not succeeded and examples.NEEDS_SERVICE.search(output):
+        return None, f"{NEEDS_MODEL}; not tried: needs another service"
+    if not succeeded and examples.depends_on_the_answer(output):
+        return None, f"{NEEDS_MODEL}; not confirmed: with a fake model it stopped at a step that may depend on the real answer: {output}"
+    if not succeeded:
+        missing_key = "KeyError" in output and "create_deep_agent" in output
+        hint = "; every sub-agent needs `name`, `description` and `system_prompt`" if missing_key else ""
+        return f"the example fails even with a fake model in place of the real one: {output}{hint}", None
+    if examples.prints_raw_blocks(program, output):
+        return "with this model `.content` is a list of blocks, so the example prints the raw list; print `.text` of the message", None
+    if not output.strip() and examples.prints(program):
+        return None, f"{NEEDS_MODEL}; not confirmed: it printed nothing with a fake model, and that may depend on the real answer"
+    if not output.strip():
+        return "the slide shows an output, but the example prints nothing; print it in `input`", None
+    return None, RAN_WITH_FAKE
 
 
 def _run_example(slide, program: str, catalog: Path) -> tuple[str | None, str | None]:
@@ -310,14 +374,20 @@ def _overflow(shape) -> str | None:
     width = Emu(shape.width - frame.margin_left - frame.margin_right).pt
     available = Emu(shape.height - frame.margin_top - frame.margin_bottom).pt
     if _role(shape.name) == "code":  # first: a long line also makes the text higher, and the fix is different
+        long, size = [], 0
         for number, paragraph in enumerate(frame.paragraphs, 1):
             runs = list(_runs(paragraph))
             if lines_needed(runs, width) > 1:
-                fits = int(width / (runs[0][1] * MONO_WIDTH * SAFETY))
-                return f"line {number} has {len(paragraph.text)} characters and at most {fits} fit; split it inside parentheses, or shorten it"
+                long.append(f"line {number} has {len(paragraph.text)} characters")
+                size = runs[0][1]
+        if long:  # all of them, and the room for more lines, so that one repair is enough
+            fits = int(width / (size * MONO_WIDTH * SAFETY))
+            return f"{', '.join(long)} and at most {fits} fit; split inside parentheses, or shorten{ROOM.get(shape.name, '')}"
     needed = _height(frame.paragraphs, width)
     if needed > available + 1:
-        lines = f" ({len(frame.paragraphs)} lines; use fewer)" if _role(shape.name) == "code" else "; shorten it"
+        if shape.name == "footer-number":  # the text comes from `source_ids`: shorter slide text would not help
+            return "the IDs of the sources do not fit in one line; keep only the sources that support this slide in `source_ids`"
+        lines = f" ({len(frame.paragraphs)} lines; use fewer){ROOM.get(shape.name, '')}" if _role(shape.name) == "code" else "; shorten it"
         return f"the text needs about {needed / 72:.1f} in of height and has {available / 72:.1f} in{lines}"
     return None
 

@@ -58,11 +58,23 @@ One Deep Agent reads the brief and the Skill, writes `outline.json` and calls `b
 | Time | 20 minutes, checked before every model call (one call can take up to 15 minutes, and the client may repeat it once after a network or server error) | `time_limit` |
 | Estimated cost | $2, checked before every model call; only for models with a price in `trace.py` (`gpt-5.4`) | `cost_limit` |
 
-Other endings are `passed`, `agent_stopped` (the agent gave up; code reminds it at most twice), `agent_error` and `interrupted`. Every ending except `passed` lists the remaining defects. A defect counts as fixed only when its check ran again and passed in the same place; otherwise the report lists it under `not_confirmed_as_fixed`. There is no evaluator model. deepagents would summarize a very long conversation with extra calls that are not counted; with `gpt-5.4` this starts at about 890,000 tokens in one conversation, which costs more than the default limit.
+Other endings are `passed`, `agent_stopped` (the agent gave up; code reminds it at most twice), `agent_error` and `interrupted`. Every ending except `passed` lists the remaining defects. A defect counts as fixed only when its check ran again and passed in the same place; otherwise the report lists it under `still_failing_in_another_way` or `not_confirmed_as_fixed`, or, after a pass, under `removed_with_their_slide` when the slide is gone. There is no evaluator model. deepagents would summarize a very long conversation with extra calls that are not counted; with `gpt-5.4` this starts at about 890,000 tokens in one conversation, which costs more than the default limit.
 
 `skill_evidence` in the run report shows whether the agent read the whole Skill before it wrote the outline, and how many slides follow two rules that appear only in the Skill (the slide IDs and the opening of the transitions). The exact outline of a deck that passed is its `.spec.json` file. After the last build the agent gets at most two more model calls to sum up, and its tools are refused. Its summary is stored apart and never affects the status.
 
 The agent can read only the inputs and the outline of its own run, and can write only that outline. Files whose names start with a dot can be neither opened nor created. It has no shell and cannot see earlier runs.
+
+### Failure demonstrations
+
+`demo_failures.py` breaks a copy of a finished outline on purpose. It is kept apart from the real run: every case gets its own folder, `workspace/runs/demo-<case>-<time>/`, with a `demo_report.json` that says what was injected, what the checks found, what changed and how it ended. An outline that already has defects is refused.
+
+```bash
+.venv/bin/python demo_failures.py path          --spec <outline.json>   # output names outside the folder; no model, no cost
+.venv/bin/python demo_failures.py missing-level --spec <outline.json>   # paid: the agent writes the level again
+.venv/bin/python demo_failures.py crowded       --spec <outline.json>   # paid: the agent shortens the crowded slide
+```
+
+What was changed between the real runs, and why, is in [changes.md](changes.md).
 
 ## Build and check without an LLM
 
@@ -99,8 +111,8 @@ The templates and the palette are adapted from `slide_kit.py` of the course's La
 | Group | What is checked | On |
 |---|---|---|
 | schema | Every required field exists and is not blank, nothing unknown, no line breaks inside a text line | spec |
-| coverage | 20-24 slides; all four levels in order, each with at least 3 content slides including mechanism, code and outcome; transitions; goals, architecture diagram, comparison table, process, summary, sources | spec |
-| completeness | Unique IDs; Hebrew notes on every slide, of 20-60 words on content slides; every source ID is known and listed; no leftovers such as `TODO`; valid Python; an example that names no model, passes the import filter and has a stable output is run, must be marked `measured` and must print exactly the shown output. The others are marked `illustration` on the slide, and the report names each one and why it has no measured output | spec |
+| coverage | 20-24 slides; all four levels in order, each with at least 3 content slides including mechanism, code and outcome, and showing its main components (such as `ChatOpenAI`; for level 2 also routing in the code); transitions; goals, architecture diagram, comparison table, process, summary, sources | spec |
+| completeness | Unique IDs; Hebrew notes on every slide, of 20-60 words on content slides; every source ID is known and listed; no leftovers such as `TODO`; valid Python; an example that names no model, passes the import filter and has a stable output is run, must be marked `measured` and must print exactly the shown output. The others are marked `illustration` on the slide, and the report names each one and why it has no measured output. An illustration that needs an OpenAI model is still run, with a fake model that costs nothing (except structured output and code outside the import filter): this finds code that cannot work, and says nothing about real answers. A failure that may come from the fixed answers of the fake model is reported as not confirmed and is not a defect | spec |
 | file | The saved PPTX reopens; slide count, notes, links and the text of every shape (content, headings, citations) match the spec; no other text and no empty placeholders | reopened PPTX |
 | layout | Shapes inside the slide; no overlap; text fits its box (estimate); Hebrew RTL and right aligned; code LTR in Courier New; minimum font sizes | reopened PPTX |
 

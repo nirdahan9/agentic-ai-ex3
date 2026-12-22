@@ -17,7 +17,7 @@ from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-from .text import LINE_HEIGHT, MONO_WIDTH, RLM, SAFETY, plain, spans
+from .text import LINE_HEIGHT, MONO_WIDTH, RLM, SAFETY, lines_needed, plain, spans
 
 NAVY = RGBColor(0x0A, 0x25, 0x40)
 TEAL = RGBColor(0x00, 0xC2, 0xA8)
@@ -37,6 +37,8 @@ SLIDE_W, SLIDE_H = 13.333, 7.5
 LEFT, WIDTH = 0.5, 12.333
 TOP, BOTTOM = 1.5, 6.75  # content area
 TITLE_PT, BODY_PT, TABLE_PT, SOURCE_PT, FOOTER_PT = 30, 20, 16, 14, 12
+BULLET_SIZES, MAX_GAP = (24, 22), 44  # points; the first size that fits
+INPUT_HEIGHT = 1.85  # inches at most: 7 lines; the output gets the rest of the column, 11 lines together
 CODE_SIZES = (18, 16, 14)  # the largest that fits; never below the last one, even if the code overflows
 
 SECTION_LABELS = {
@@ -217,7 +219,15 @@ def _title(slide, content, context):
 
 
 def _bullets(slide, content, context):
-    _text(slide, "body-bullets", LEFT, TOP + 0.15, WIDTH, BOTTOM - TOP - 0.15, content.bullets, 22, gap=16, bullet=True)
+    """Few short points get a larger font and more space between them, so they do not leave half a slide empty."""
+    height, count = BOTTOM - TOP - 0.15, len(content.bullets)
+    for size in BULLET_SIZES:
+        lines = sum(lines_needed([(t, size, False, code) for t, code in spans(b)], (WIDTH - 0.3) * 72) for b in content.bullets)
+        spare = 0.9 * height * 72 - lines * size * LINE_HEIGHT
+        gap = min(MAX_GAP, int(spare / max(count - 1, 1)))
+        if gap >= 16:
+            break
+    _text(slide, "body-bullets", LEFT, TOP + 0.15, WIDTH, height, content.bullets, size, gap=max(gap, 16), bullet=True)
 
 
 def _mechanism(slide, content, context):
@@ -236,7 +246,9 @@ def _code_example(slide, content, context):
     _code(slide, "code-main", LEFT, TOP, 7.2, BOTTOM - TOP, content.code)
     _text(slide, "body-takeaway", right, TOP, right_width, 1.25, [content.takeaway], size=18)
     _label(slide, "body-input-label", right, 2.8, right_width, FIXED_LABELS["code"]["body-input-label"])
-    end = _code(slide, "code-input", right, 3.16, right_width, 1.25, content.input)
+    output_lines = content.expected_output.count("\n") + 1  # keep room for them, at the smallest size
+    room = BOTTOM - 3.16 - 0.51 - (output_lines * CODE_SIZES[-1] * LINE_HEIGHT / 72 + 0.2)
+    end = _code(slide, "code-input", right, 3.16, right_width, max(min(INPUT_HEIGHT, room), 1.25), content.input)
     _label(slide, "body-output-label", right, end + 0.15, right_width, OUTPUT_LABELS[content.output_kind])
     _code(slide, "code-output", right, end + 0.51, right_width, BOTTOM - end - 0.51, content.expected_output, highlight=False)
 
@@ -385,8 +397,8 @@ def add_slide(prs, spec, number, context):
         label = SECTION_LABELS[spec.section]
         if spec.kind == "code":
             label += f" | {ORIGIN_LABELS[spec.content.code_origin]}"
-        _text(slide, "footer-section", 7.0, 6.95, LEFT + WIDTH - 7.0, 0.3, [label], FOOTER_PT, SLATE)
-        box = slide.shapes.add_textbox(Inches(LEFT), Inches(6.95), Inches(6.3), Inches(0.3))
+        _text(slide, "footer-section", 8.4, 6.95, LEFT + WIDTH - 8.4, 0.3, [label], FOOTER_PT, SLATE)
+        box = slide.shapes.add_textbox(Inches(LEFT), Inches(6.95), Inches(7.8), Inches(0.3))
         box.name = "footer-number"
         paragraph = _frame(box).paragraphs[0]
         _direction(paragraph, False, FOOTER_PT)

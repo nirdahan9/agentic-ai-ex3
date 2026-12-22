@@ -143,8 +143,13 @@ def build_deck(
     except Exception as error:
         return {**result, "status": "build_error", "failed": [redact(f"build: {type(error).__name__}: {error}", root, workspace)]}
 
-    path.with_suffix(".spec.json").write_bytes(raw)
-    path.write_bytes(content)
+    try:
+        path.with_suffix(".spec.json").write_bytes(raw)
+        path.write_bytes(content)
+    except OSError as error:  # do not leave empty files that look like a deck
+        for file in (path, path.with_suffix(".spec.json"), path.with_suffix(".report.json")):
+            file.unlink(missing_ok=True)
+        return {**result, "status": "build_error", "failed": [f"build: the deck was not saved: {type(error).__name__}"]}
     try:
         checks += check_pptx(path, outline, sources)
         stopped = []

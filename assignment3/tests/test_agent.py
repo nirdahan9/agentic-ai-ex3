@@ -260,12 +260,77 @@ def test_a_wrong_output_is_not_fixed_when_the_example_did_not_run_again(full, ou
     assert set(wrong) <= set(third["failed"])
 
 
+def test_a_broken_model_example_is_not_fixed_by_an_outline_with_too_many_slides(full, outline):
+    code = "from langchain.agents import create_agent\n\nagent = create_agent('openai:gpt-5.4')"
+    find(outline, "agent-code")["content"].update(code=code, input="print(agent.invoke('hi'))", expected_output="x", output_kind="illustration", depends_on=[])
+    long = copy.deepcopy(outline)
+    choice = find(outline, "compare-choice")
+    long["slides"][-2:-2] = [{**choice, "id": f"extra-{n}"} for n in range(25 - len(outline["slides"]))]
+    old, new = (json.dumps(spec, ensure_ascii=False) for spec in (outline, long))
+    first, second = start(script(write(outline), build(), edit(old, new), build()), full)["rounds"]
+    assert [item for item in first["failed"] if "agent-code" in item] == second["not_confirmed_as_fixed"]
+    assert second["slide_count"] == 0 and second["fixed_since_last_round"] == []
+
+
+@pytest.mark.parametrize("skip", ["import os", "from datetime import datetime\nprint(datetime.now())"])
+def test_a_broken_example_is_not_fixed_by_a_label_that_stops_it_from_running(full, outline, skip):
+    content = find(outline, "agent-code")["content"]
+    content.update(code="courses = {}", input="print(courses['AI101'])", expected_output="x", depends_on=[])
+    old = json.dumps(content, ensure_ascii=False)
+    new = json.dumps({**content, "code": f"{skip}\ncourses = {{}}", "output_kind": "illustration"}, ensure_ascii=False)
+    first, second = start(script(write(outline), build(), edit(old, new), build()), full)["rounds"]
+    assert "KeyError" in first["failed"][0] and second["status"] == "passed"
+    assert second["not_confirmed_as_fixed"] == first["failed"] and second["fixed_since_last_round"] == []
+
+
+def test_a_request_for_the_label_is_settled_by_the_label(full, outline):
+    content = find(outline, "agent-code")["content"]
+    content.update(code="import os", input="print(os.name)", expected_output="posix", depends_on=[])
+    old = json.dumps(content, ensure_ascii=False)
+    new = json.dumps({**content, "output_kind": "illustration"}, ensure_ascii=False)
+    first, second = start(script(write(outline), build(), edit(old, new), build()), full)["rounds"]
+    assert "label the output 'illustration'" in first["failed"][0] and second["fixed_since_last_round"] == first["failed"]
+
+
+def test_a_level_that_was_removed_did_not_get_its_main_component(full, outline):
+    find(outline, "harness-mechanism")["content"]["bullets"][0] = "בלי שם הרכיב"
+    without = {**outline, "slides": [slide for slide in outline["slides"] if slide["section"] != "harness"]}
+    old, new = (json.dumps(spec, ensure_ascii=False) for spec in (outline, without))
+    first, second = start(script(write(outline), build(), edit(old, new), build()), full)["rounds"]
+    assert len(first["failed"]) == 1 and "main_components: level 'harness'" in first["failed"][0]
+    assert second["not_confirmed_as_fixed"] == first["failed"] and second["fixed_since_last_round"] == []
+
+
+def test_a_model_example_that_can_no_longer_be_tried_stays_unconfirmed_after_a_pass(full, outline):
+    content = find(outline, "agent-code")["content"]
+    code = "from langchain_openai import ChatOpenAI\n\nllm = ChatOpenAI(model='x').no_such_method()"
+    content.update(code=code, input="print(llm.invoke('hi'))", expected_output="x", output_kind="illustration", depends_on=[])
+    model = script(write(outline), build(), edit("no_such_method()", "with_structured_output(dict)"), build())
+    report = start(model, full)
+    first, second = report["rounds"]
+    assert report["status"] == "passed" and second["not_confirmed_as_fixed"] == first["failed"]
+    assert second["fixed_since_last_round"] == second["removed_with_their_slide"] == []
+    answers = [str(message.text) for message in model.seen[-1] if message.type == "tool"]
+    assert "not confirmed" not in answers[-1]
+
+
 def test_the_final_list_keeps_the_defects_that_were_not_checked_again(full, outline):
     crowded = copy.deepcopy(outline)
     find(crowded, "agent-outcome")["content"]["limitation"] = "משפט ארוך מאוד שלא נכנס לכרטיס " * 12
     report = start(script(write(crowded), build(), edit(*BREAK), build(), build()), full)
     assert report["status"] == "failed_after_repairs" and report["rounds"][-1]["status"] == "invalid_spec"
     assert any("text_fits" in item and "not confirmed as fixed" in item for item in report["remaining_defects"])
+
+
+def test_a_defect_does_not_look_fixed_when_its_slide_is_renamed_or_removed(full, outline):
+    crowded = copy.deepcopy(outline)
+    find(crowded, "agent-outcome")["content"]["limitation"] = "משפט ארוך מאוד שלא נכנס לכרטיס " * 12
+    rename = edit('"id": "agent-outcome"', '"id": "agent-new"')
+    report = start(script(write(crowded), build(), rename, build(), edit("משפט ארוך מאוד שלא נכנס לכרטיס " * 11, ""), build()), full)
+    first, second, third = report["rounds"]
+    assert second["fixed_since_last_round"] == [] and second["not_confirmed_as_fixed"] == first["failed"]
+    assert third["status"] == "passed" and third["not_confirmed_as_fixed"] == [] and third["removed_with_their_slide"] == first["failed"]
+    assert third["fixed_since_last_round"] == second["failed"]
 
 
 def test_the_place_of_a_defect_decides_whether_it_is_fixed():
@@ -275,20 +340,31 @@ def test_the_place_of_a_defect_decides_whether_it_is_fixed():
 
     fits = "layout.text_fits: bb-01: code-api: line 2 has 48 characters"
     same_box = result("failed_checks", ["layout.text_fits: bb-01: code-api: line 3 has 49 characters"], layout__text_fits=False)
-    assert compare_defects([fits], same_box) == ([], [])
+    assert compare_defects([fits], same_box) == ([], [fits], [])
     other_box = result("failed_checks", ["layout.text_fits: bb-02: code-api: line 3 has 49 characters"], layout__text_fits=False)
-    assert compare_defects([fits], other_box) == ([fits], [])
+    assert compare_defects([fits], other_box) == ([fits], [], [])
     count = "coverage.slide_count: 26 slides; 20-24 are required"
-    assert compare_defects([count], result("invalid_spec", [count.replace("26", "25")], coverage__slide_count=False)) == ([], [])
+    assert compare_defects([count], result("invalid_spec", [count.replace("26", "25")], coverage__slide_count=False)) == ([], [count], [])
     schema = "schema.valid_schema: slide 2 (bb-01): wrong type"
-    assert compare_defects([schema], result("invalid_spec", ["schema.valid_schema: not JSON"], schema__valid_schema=False)) == ([], [schema])
+    assert compare_defects([schema], result("invalid_spec", ["schema.valid_schema: not JSON"], schema__valid_schema=False)) == ([], [], [schema])
     part = "coverage.four_levels: level 'agent' has no 'outcome' slide"
     gone = result("invalid_spec", ["coverage.four_levels: level 'agent' is missing"], coverage__four_levels=False)
-    assert compare_defects([part], gone) == ([], [])
+    assert compare_defects([part], gone) == ([], [part], [])
     crash = "build: OSError: disk full"
-    assert compare_defects([crash, fits], result("build_error", [crash])) == ([], [fits])
-    assert compare_defects([crash], result("invalid_spec", [schema], schema__valid_schema=False)) == ([], [crash])
-    assert compare_defects([crash], {**result("failed_checks", [fits], layout__text_fits=False), "path": "deck_v1.pptx"}) == ([crash], [])
+    assert compare_defects([crash, fits], result("build_error", [crash])) == ([], [], [fits])
+    assert compare_defects([crash], result("invalid_spec", [schema], schema__valid_schema=False)) == ([], [], [crash])
+    assert compare_defects([crash], {**result("failed_checks", [fits], layout__text_fits=False), "path": "deck_v1.pptx"}) == ([crash], [], [])
+    fine = result("failed_checks", [], layout__text_fits=True)
+    assert compare_defects([fits], fine, {"bb-01"}) == ([], [], [fits]) and compare_defects([fits], fine, {"bb-02"}) == ([fits], [], [])
+    chat, tool = (f"coverage.main_components: level 'building_blocks': `{name}` is never shown" for name in ("ChatOpenAI", "@tool"))
+    assert compare_defects([chat, tool], result("invalid_spec", [tool], coverage__main_components=False)) == ([chat], [], [])
+    name = "completeness.measured_examples: a-02: the example uses f and never defines or imports it"
+    crashed = "completeness.measured_examples: a-02: the example failed: KeyError"
+    skipped = result("passed", [], completeness__measured_examples=True)
+    skipped["checks"][0]["accepted"] = ["a-02"]
+    assert compare_defects([name, crashed], skipped) == ([name], [], [crashed])
+    summary, table = "coverage.required_parts: missing: a summary", "coverage.required_parts: missing: a comparison table"
+    assert compare_defects([summary, table], result("invalid_spec", [table], coverage__required_parts=False)) == ([summary], [], [])
 
 
 def test_earlier_runs_are_hidden(full):

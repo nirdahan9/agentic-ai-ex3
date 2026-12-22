@@ -36,6 +36,10 @@ SAMPLE_TASK = """This is a small trial, not the full deck. Use /brief.json for t
 Create only these slides: a title slide, the three slides of the first level, and the source list.
 Write the outline to /{folder}/outline.json and build it as sample.pptx."""
 
+REPAIR_TASK = """The presentation described in /brief.json already has an outline, /{folder}/outline.json, but its build failed.
+Repair the outline as the skill describes and build it again as deck.pptx. The defects:
+{defects}"""
+
 
 def openai_model(name: str) -> BaseChatModel:
     from langchain_openai import ChatOpenAI
@@ -85,8 +89,20 @@ def create_agent_for_run(model: BaseChatModel, loop: BuildLoop, trace: Trace):
     )
 
 
-def run(model: BaseChatModel, workspace: Path, limits: Limits | None = None, sample: bool = False, run_id: str | None = None) -> dict:
-    """One full run in its own new folder. Returns the run report, which is also saved there."""
+def run(
+    model: BaseChatModel,
+    workspace: Path,
+    limits: Limits | None = None,
+    sample: bool = False,
+    run_id: str | None = None,
+    broken_outline: bytes | None = None,
+    injected_failure: str | None = None,
+) -> dict:
+    """One full run in its own new folder. Returns the run report, which is also saved there.
+
+    Only for the failure demonstrations: with `broken_outline`, code builds that outline first and the agent repairs it.
+    `injected_failure` says what was broken on purpose; it goes into the report and is not told to the agent.
+    """
     workspace, limits = workspace.resolve(), limits or Limits()
     run_id = run_id or datetime.now().strftime("%Y%m%d-%H%M%S")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", run_id):
@@ -96,13 +112,21 @@ def run(model: BaseChatModel, workspace: Path, limits: Limits | None = None, sam
     loop = BuildLoop(workspace, folder, limits, coverage=not sample)
     trace = Trace(workspace / folder / "trace.jsonl", workspace, prices=PRICES.get(getattr(model, "model_name", "")))
     facts = {"skill": _file_facts(workspace, SKILL_PATH), "brief": _file_facts(workspace, "/brief.json")}
-    trace.write("start", model=getattr(model, "model_name", type(model).__name__), sample=sample, limits=vars(limits), **facts)
+    trace.write("start", model=getattr(model, "model_name", type(model).__name__), sample=sample, limits=vars(limits), injected_failure=injected_failure, **facts)
 
     agent = create_agent_for_run(model, loop, trace)
     # One tool at a time, in order: parallel edits of the same file lose changes. There is no checkpointer, because
     # langgraph 1.2.4 can wait forever when it has one and only a single worker; the messages are passed on below.
     config = {"max_concurrency": 1}
-    messages = [{"role": "user", "content": (SAMPLE_TASK if sample else TASK).format(folder=folder)}]
+    task = (SAMPLE_TASK if sample else TASK).format(folder=folder)
+    if broken_outline is not None:
+        (workspace / folder / "outline.json").write_bytes(broken_outline)
+        answer = loop.build(f"{folder}/outline.json", "deck.pptx")
+        trace.write("first_build_by_code", build_status=answer["status"], failed=answer["failed"])
+        if loop.passed:
+            raise ValueError("the injected failure was not detected, so there is nothing to repair")
+        task = REPAIR_TASK.format(folder=folder, defects="\n".join(answer["failed"]))
+    messages = [{"role": "user", "content": task}]
     status, stopped, statement, reminders = None, None, "", 0
     try:
         while True:
@@ -114,7 +138,7 @@ def run(model: BaseChatModel, workspace: Path, limits: Limits | None = None, sam
             last = loop.rounds[-1] if loop.rounds else None
             message = "The deck has not passed yet. build_deck did not produce a result."
             if last:
-                message = f"The deck has not passed yet ({last['status']}). Fix these defects and build again:\n" + "\n".join(item[:500] for item in last["failed"][:20])
+                message = f"The deck has not passed yet ({last['status']}). Fix these defects and build again:\n" + "\n".join(item[:500] for item in [*last["failed"], *loop.not_confirmed()][:20])
             messages = [*messages, {"role": "user", "content": message}]
             trace.write("reminder", number=reminders)
     except RunStopped as error:
@@ -123,7 +147,7 @@ def run(model: BaseChatModel, workspace: Path, limits: Limits | None = None, sam
         statement = ""
         status, stopped = "interrupted" if isinstance(error, KeyboardInterrupt) else "agent_error", clean(f"{type(error).__name__}: {error}", workspace)[:500]
     model_name = getattr(model, "model_name", type(model).__name__)
-    return _report(loop, trace, model_name, _status(loop, trace, status), stopped, statement, sample)
+    return _report(loop, trace, model_name, _status(loop, trace, status), stopped, statement, sample, injected_failure)
 
 
 def _file_facts(workspace: Path, path: str) -> dict:
@@ -145,7 +169,7 @@ def _status(loop: BuildLoop, trace: Trace, stopped_as: str | None) -> str:
     return "agent_stopped"
 
 
-def _report(loop: BuildLoop, trace: Trace, model_name: str, status: str, stopped: str | None, statement: str, sample: bool) -> dict:
+def _report(loop: BuildLoop, trace: Trace, model_name: str, status: str, stopped: str | None, statement: str, sample: bool, injected_failure: str | None) -> dict:
     last = loop.rounds[-1] if loop.rounds else None
     remaining = ["build_deck did not produce a result"]
     if last:
@@ -154,6 +178,7 @@ def _report(loop: BuildLoop, trace: Trace, model_name: str, status: str, stopped
         "status": status,
         "model": model_name,
         "sample": sample,
+        "injected_failure": injected_failure,
         "deck": last["path"] if loop.passed else None,
         "outline_of_the_deck": last["path"].replace(".pptx", ".spec.json") if loop.passed else None,
         "remaining_defects": [] if loop.passed else remaining,
@@ -217,6 +242,6 @@ def _skill_read_first(trace: Trace) -> bool:
             received = True
         elif event["event"] == "model_call" and received:
             delivered = True
-        elif event["event"] == "tool_call" and event["tool"] == "write_file":
+        elif event["event"] == "tool_call" and event["tool"] in ("write_file", "edit_file"):
             return delivered
     return delivered

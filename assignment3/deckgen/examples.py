@@ -7,6 +7,7 @@ mistakes; it is not a security sandbox, and code written to escape it could succ
 """
 
 import ast
+import builtins
 import os
 import re
 import shutil
@@ -45,10 +46,18 @@ FORBIDDEN_ATTRIBUTES = FORBIDDEN_MODULES | {
 ALLOWED_DUNDERS = {"__annotations__", "__doc__", "__init__", "__name__", "__qualname__"}
 CLOCK_AND_IDS = {"monotonic", "perf_counter", "time_ns", "uuid1", "uuid4"}
 # A local run stops with one of these when the example needs a service
-NEEDS_SERVICE = re.compile(r"may not use the network|OpenAIError: .*(?:api_key|credentials)", re.IGNORECASE)
+NEEDS_SERVICE = re.compile(
+    r"may not use the network|OpenAIError: .*(?:api_key|credentials)|resolve authentication method|ConnectionError"
+    r"|api[ _-]?key\b.{0,40}\b(?:required|missing|must be set|not set)|requires the \S*langchain-\S+ package", re.IGNORECASE
+)  # fmt: skip
 CLOCK_CALLS = {"now", "today", "utcnow"}
 CLOCK_FUNCTIONS = {"asctime", "ctime", "gmtime", "localtime", "strftime", "time"}  # of the module `time`
 _ERROR_MARK = "example-error: "
+_AFTER_ANSWER = "after the first fake answer: "
+# An error after the first answer of the fake model may come from what it said. These cannot: a wrong input of a graph, a
+# missing import, or an attribute that a message, a result or a graph does not have. Others stay unclear, also real mistakes.
+_CERTAIN = r"AttributeError: '(?!NoneType|str|list)\w+' object|ImportError|ModuleNotFoundError|InvalidUpdateError: Expected dict"
+_UNCLEAR = re.compile(rf"\A(?:{_AFTER_ANSWER}(?!{_CERTAIN})|timed out|stopped: )")
 
 
 def syntax_error(code: str) -> str | None:
@@ -65,20 +74,50 @@ def syntax_error(code: str) -> str | None:
 
 
 def tools_without_description(code: str) -> list[str]:
-    """Functions with `@tool` that LangChain refuses at definition time: no docstring and no description."""
-    names = []
-    for node in ast.walk(ast.parse(code)):
+    """Functions with `@tool` that LangChain refuses at definition time: no docstring and no description.
+
+    The docstring of an `args_schema` class counts too. A schema that this code does not define gets the benefit of the doubt.
+    """
+    names, tree = [], ast.parse(code)
+    undescribed = {node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and not ast.get_docstring(node)}
+    for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or ast.get_docstring(node):
             continue
         for decorator in node.decorator_list:
             called = isinstance(decorator, ast.Call)
             given = {keyword.arg for keyword in decorator.keywords} if called else set()
-            if getattr(decorator.func if called else decorator, "id", "") == "tool" and not given & {"description", "args_schema", None}:
+            schemas = [ast.unparse(keyword.value) for keyword in decorator.keywords if keyword.arg == "args_schema"] if called else []
+            if schemas and schemas[0] not in undescribed:
+                continue
+            if getattr(decorator.func if called else decorator, "id", "") == "tool" and not given & {"description", None}:
                 names.append(node.name)
     return names
 
 
-def unsafe_reason(code: str) -> str | None:
+def undefined_names(code: str) -> list[str]:
+    """Names that a program uses and never defines or imports. For examples that are not executed."""
+    tree, used, known = ast.parse(code), [], set(dir(builtins)) | {"__name__", "__file__"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            used.append(node.id) if isinstance(node.ctx, ast.Load) else known.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            known.add(node.name)
+        elif isinstance(node, (ast.TypeVar, ast.ParamSpec, ast.TypeVarTuple)):
+            known.add(node.name)
+        elif isinstance(node, ast.arg):
+            known.add(node.arg)
+        elif isinstance(node, ast.alias):
+            if node.name == "*":
+                return []
+            known.add((node.asname or node.name).split(".")[0])
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            known.add(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            known.add(node.rest)
+    return sorted(set(used) - known)
+
+
+def unsafe_reason(code: str, also_allowed: frozenset[str] = frozenset()) -> str | None:
     """Why this program must not be executed, or None."""
     for node in ast.walk(ast.parse(code)):
         modules = []
@@ -90,7 +129,7 @@ def unsafe_reason(code: str) -> str | None:
             modules += [f"{node.module}.{alias.name}" for alias in node.names if alias.name.lstrip("_") in blocked]
         for module in modules:
             parts = module.split(".")
-            if parts[0] not in ALLOWED_IMPORTS or (FORBIDDEN_NAMES | FORBIDDEN_MODULES) & {part.lstrip("_") for part in parts}:
+            if parts[0] not in ALLOWED_IMPORTS | also_allowed or (FORBIDDEN_NAMES | FORBIDDEN_MODULES) & {part.lstrip("_") for part in parts}:
                 return f"import of '{module}' is not allowed in a measured example"
         if isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
             return f"'{node.id}' is not allowed in a measured example"
@@ -99,6 +138,13 @@ def unsafe_reason(code: str) -> str | None:
             if hidden or node.attr.lstrip("_") in FORBIDDEN_ATTRIBUTES:  # also `collections._sys`
                 return f"'.{node.attr}' is not allowed in a measured example"
     return None
+
+
+def calls(code: str, name: str) -> bool:
+    """Whether the code calls a function or method of this name. Code with a syntax error calls nothing."""
+    if syntax_error(code):
+        return False
+    return any(isinstance(node, ast.Call) and ast.unparse(node.func).split(".")[-1] == name for node in ast.walk(ast.parse(code)))
 
 
 def _names(program: str) -> set[str]:
@@ -112,6 +158,29 @@ def _names(program: str) -> set[str]:
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             names |= {alias.name for alias in node.names} | {getattr(node, "module", None) or ""}
     return names
+
+
+def no_fake_run(program: str) -> str | None:
+    """Why an example that needs a model cannot be tried with the fake one, or None."""
+    given = {node.arg for node in ast.walk(ast.parse(program)) if isinstance(node, ast.keyword)}
+    if "with_structured_output" in _names(program) or "response_format" in given:
+        return "it needs structured output"
+    return unsafe_reason(program, frozenset({"langchain_openai"}))
+
+
+def depends_on_the_answer(error: str) -> bool:
+    """Whether a failure with the fake model may come from its answer and not from the code."""
+    return bool(_UNCLEAR.match(error))
+
+
+def prints_raw_blocks(program: str, output: str) -> bool:
+    """`.content` was printed as if it were text. Printing `content_blocks` or a whole result is a choice, not a mistake."""
+    names = _names(program)
+    return "content" in names and "content_blocks" not in names and "[{'type': 'text', 'text': 'A fake answer.'" in output
+
+
+def prints(program: str) -> bool:
+    return bool(_names(program) & {"print", "pprint", "pretty_print"})
 
 
 def changes_between_runs(program: str) -> str | None:
@@ -225,6 +294,38 @@ def guard(event, args):
 sys.dont_write_bytecode = True
 with open("example.py", encoding="utf-8") as file:
     source = file.read()
+answered = []
+if sys.argv[1:] == ["fake-model"]:
+    import json
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langchain_core.messages.tool import ToolCall
+    from langchain_core.outputs import ChatGeneration, ChatResult
+    from langchain_openai import ChatOpenAI
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    given = [call.args[0] for node in functions for call in node.decorator_list if isinstance(call, ast.Call) and call.args]
+    own = {node.name for node in functions} | {name.value for name in given if isinstance(name, ast.Constant)}  # @tool("name")
+    samples = {"string": "agents", "integer": 1, "number": 1.0, "boolean": True, "array": [], "object": {}}
+    def value(field):
+        return field["enum"][0] if field.get("enum") else field.get("const", samples.get(field.get("type"), "agents"))
+    def answer(self, messages, stop=None, run_manager=None, **options):
+        answered.append(True)
+        text = "A fake answer."
+        if self._use_responses_api({**self._default_params, **options}):  # this API returns a list of blocks; deepagents turns it on for a model given by name
+            text = [{"type": "text", "text": text, "annotations": []}]
+        asked = [message.type for message in messages][::-1]
+        since = asked[: asked.index("human")] if "human" in asked else asked
+        for item in options.get("tools") or []:
+            item = item.get("function", item)
+            if item.get("name") in own and "tool" not in since:  # one request for a tool of the example, then an answer
+                schema = item.get("parameters", {})
+                values = {name: value(schema["properties"][name]) for name in schema.get("required", [])}
+                calls = [ToolCall(name=item["name"], args=values, id="call_1")]
+                return ChatResult(generations=[ChatGeneration(message=AIMessage("", tool_calls=calls))])
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(text))])
+    async def answer_async(self, messages, stop=None, run_manager=None, **options):
+        return answer(self, messages, stop, run_manager, **options)
+    ChatOpenAI._generate, ChatOpenAI._agenerate = answer, answer_async
+    ChatOpenAI._should_stream = lambda self, **options: False
 main = sys.modules["__main__"] = types.ModuleType("__main__")
 sys.addaudithook(guard)
 code = compile(source, "example.py", "exec", ast.PyCF_ALLOW_TOP_LEVEL_AWAIT, dont_inherit=True)
@@ -237,8 +338,9 @@ except Exception as error:  # one clear line: the libraries end their tracebacks
     while trace:
         line = trace.tb_lineno if trace.tb_frame.f_code.co_filename == "example.py" else line
         trace = trace.tb_next
+    after = "after the first fake answer: " if answered else ""
     where = f" (at: {source.splitlines()[line - 1].strip()})" if line else ""  # slides have no program line numbers
-    print(f"\\nexample-error: {type(error).__name__}: {' '.join(str(error).split())[:350]}{where}", file=sys.stderr)
+    print(f"\\nexample-error: {after}{type(error).__name__}: {' '.join(str(error).split())[:350]}{where}", file=sys.stderr)
     sys.exit(1)
 """
 
@@ -253,17 +355,23 @@ def _stop(process: subprocess.Popen) -> None:
         pass  # already gone
 
 
-def run_program(program: str, catalog: Path, timeout: float = TIMEOUT_SECONDS) -> tuple[bool, str]:
-    """Run a program next to a copy of the catalog. Returns (succeeded, stdout or error)."""
+def run_program(program: str, catalog: Path, timeout: float = TIMEOUT_SECONDS, fake_model: bool = False) -> tuple[bool, str]:
+    """Run a program next to a copy of the catalog. Returns (succeeded, stdout or error).
+
+    `fake_model` answers in place of every OpenAI model: it asks once for a tool of the example and then gives a fixed
+    text. That shows whether the code runs, not what a real model would say.
+    """
     with tempfile.TemporaryDirectory(prefix="example-", ignore_cleanup_errors=True) as folder:
         shutil.copy(catalog, Path(folder) / "catalog.json")
         (Path(folder) / "example.py").write_text(program, encoding="utf-8")
         environment = {"PATH": "/usr/bin:/bin", "HOME": folder, "TMPDIR": folder, "LANGSMITH_TRACING": "false"}
+        if fake_model:
+            environment["OPENAI_API_KEY"] = "not-a-key"  # the client is created and never used
         environment["PYTHONHASHSEED"] = "0"  # sets print in the same order in every run
         if "SYSTEMROOT" in os.environ:  # Windows cannot start Python without it
             environment["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
         process = subprocess.Popen(
-            [sys.executable, "-X", "utf8", "-s", "-P", "-c", _BOOTSTRAP], cwd=folder, env=environment,
+            [sys.executable, "-X", "utf8", "-s", "-P", "-c", _BOOTSTRAP, *(["fake-model"] if fake_model else [])], cwd=folder, env=environment,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
         )  # fmt: skip
         captured: dict[str, bytes] = {}

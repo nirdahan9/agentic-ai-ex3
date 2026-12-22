@@ -153,6 +153,17 @@ def test_a_table_row_with_too_many_cells_is_reported_with_the_other_defects(work
     assert any("the layout was not checked" in item for item in result["failed"])
 
 
+def test_a_failed_write_leaves_no_empty_files(workspace, write_spec, outline, monkeypatch):
+    spec = write_spec(outline)
+
+    def full_disk(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "write_bytes", full_disk)
+    result = build_deck(spec, "deck.pptx", workspace, "runs")
+    assert result["status"] == "build_error" and not list((workspace / "runs").glob("deck_v*"))
+
+
 def test_a_saved_deck_is_reported_when_its_report_cannot_be_written(workspace, write_spec, outline, monkeypatch):
     write_text = Path.write_text
 
@@ -199,5 +210,56 @@ def test_a_rejected_outline_reports_its_layout_defects_too(workspace, write_spec
     result = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")
     assert result["status"] == "invalid_spec" and result["path"] is None
     assert any("level 'harness' is missing" in item for item in result["failed"])
-    assert any("line 1 has 66 characters and at most" in item for item in result["failed"])
+    assert any("line 1 has 66 characters" in item and "and at most" in item for item in result["failed"])
     assert not list((workspace).rglob("*.pptx"))
+
+
+def test_all_the_long_lines_of_a_box_are_reported_at_once_with_the_room_for_lines(workspace, write_spec, outline):
+    find(outline, "agent-code")["content"]["input"] = "a = 1  # " + "x" * 40 + "\nb = 2\nc = 3  # " + "y" * 50 + "\nprint(a)"
+    failed = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")["failed"]
+    found = next(item for item in failed if "code-input" in item)
+    assert "line 1 has 49 characters, line 3 has 59 characters and at most 38 fit" in found and "at most 7 lines each" in found
+
+
+@pytest.mark.parametrize("count, output, fits", [(7, 4, True), (4, 7, True), (5, 6, True), (8, 1, False), (7, 6, False)])
+def test_the_input_and_the_output_share_the_column(workspace, write_spec, outline, count, output, fits):
+    code = "\n".join([*["x = 1"] * (count - 1), f"for n in range({output}): print(n)"])
+    find(outline, "agent-code")["content"].update(input=code, expected_output="\n".join(map(str, range(output))))
+    result = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")
+    assert result["failed"] == [] if fits else all("agent-code: code-" in item for item in result["failed"]) and result["failed"]
+
+
+@pytest.mark.parametrize("change", ["remove", "break"])
+def test_routing_is_not_judged_without_readable_code(workspace, write_spec, outline, change):
+    slide = find(outline, "orchestration-code")
+    slide["content"]["code"] += "\nx = ("
+    if change == "remove":
+        outline["slides"].remove(slide)
+    result = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")
+    check = next(check for check in result["checks"] if check["name"] == "main_components")
+    assert check["passed"] and check["not_checked"] == ["level 'orchestration'"] and result["status"] == "invalid_spec"
+
+
+def test_five_sources_fit_in_the_footer_of_every_level(workspace, write_spec, outline):
+    ids = ["LAB4", "DOC_AGENTS", "DOC_DEEPAGENTS", "DOC_SKILLS", "DOC_BACKENDS"]
+    for slide in outline["slides"]:
+        if slide["kind"] == "code":
+            slide["source_ids"] = ids
+            slide["content"]["code_origin"] = "adaptation"  # the longest label on the other side
+    next(slide for slide in outline["slides"] if slide["kind"] == "sources")["content"]["entries"] = list(load_sources(workspace))
+    assert build_deck(write_spec(outline), "deck.pptx", workspace, "runs")["failed"] == []
+
+
+def test_too_many_sources_are_reported_as_a_problem_of_the_sources(workspace, write_spec, outline):
+    find(outline, "agent-code")["source_ids"] = list(load_sources(workspace))
+    failed = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")["failed"]
+    assert any("agent-code: footer-number" in item and "`source_ids`" in item and "shorten" not in item for item in failed)
+
+
+@pytest.mark.parametrize("level, name", [("building_blocks", "ChatOpenAI"), ("building_blocks", "Message"), ("orchestration", "add_conditional_edges"), ("harness", "create_deep_agent")])
+def test_a_level_must_show_its_main_component(workspace, write_spec, outline, level, name):
+    for slide in outline["slides"]:
+        if slide["section"] == level:
+            slide["content"] = json.loads(json.dumps(slide["content"]).replace(name, "other"))
+    failed = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")["failed"]
+    assert any("main_components" in item and level in item and name in item for item in failed)

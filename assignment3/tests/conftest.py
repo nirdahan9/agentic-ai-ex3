@@ -7,7 +7,12 @@ import pytest
 
 PROJECT = Path(__file__).resolve().parents[1]
 SAMPLE = json.loads((PROJECT / "tests" / "fixtures" / "sample_spec.json").read_text(encoding="utf-8"))
-LEVELS = ("building_blocks", "orchestration", "agent", "harness")
+LEVELS = {  # with the main components that the slides of the level must show
+    "building_blocks": "`ChatOpenAI`, `AIMessage`, `@tool`",
+    "orchestration": "`StateGraph`",
+    "agent": "`create_agent`",
+    "harness": "`create_deep_agent`",
+}
 
 
 def synthetic_outline() -> dict:
@@ -24,10 +29,12 @@ def synthetic_outline() -> dict:
     add("T1", "open-title", "opening")
     add("T2", "open-goals", "opening", purpose="goals")
     add("T3", "open-layers", "opening")
-    for level in LEVELS:
-        add("T4", f"{level}-mechanism", level)
+    for level, components in LEVELS.items():
+        add("T4", f"{level}-mechanism", level, bullets=[components, *by_id["T4"]["content"]["bullets"][1:]])
         add("T5", f"{level}-code", level)
         add("T6", f"{level}-outcome", level)
+        if level == "orchestration":  # the check looks for a call; a real graph would only make the tests slower
+            slides[-2]["content"]["code"] += "\nclass Graph:\n    def add_conditional_edges(self, *names): ...\nGraph().add_conditional_edges('search', len)"
     add("T7", "compare-table", "comparison")
     add("T2", "compare-choice", "comparison")
     add("T8", "process-flow", "process")

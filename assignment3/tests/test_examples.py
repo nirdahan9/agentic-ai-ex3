@@ -34,12 +34,14 @@ def test_wrong_measured_output_is_found_and_the_real_one_is_shown(single):
     assert "['AI101', 'LG201', 'DA301']" in details[0]
 
 
-def test_illustration_that_needs_a_model_is_not_executed(single):
+def test_illustration_that_needs_a_model_is_tried_with_a_fake_one(single):
     content = find(single, "agent-code")["content"]
-    content.update(expected_output="anything", output_kind="illustration", code="agent = create_agent(model)\nraise SystemExit(1)")
+    code = "from langchain.agents import create_agent\n\nagent = create_agent('openai:gpt-5.4')"
+    ask = "print(agent.invoke({'messages': 'hi'})['messages'][-1].text)"
+    content.update(expected_output="anything", output_kind="illustration", code=code, input=ask)
     assert failed(single) == {}
     checks = check_examples(Outline.model_validate(single), CATALOG)
-    assert checks[1].info == "0 measured examples executed; 1 illustrations accepted without a measured output (agent-code: needs a model)"
+    assert checks[1].info == "0 measured examples executed; 1 illustrations accepted without a measured output (agent-code: needs a model; the code ran with a fake model)"
 
 
 def test_a_local_example_cannot_be_called_an_illustration(single):
@@ -283,6 +285,8 @@ def test_errors_do_not_contain_local_folders():
         ("@tool\ndef f(q: str) -> str:\n    'Find it.'\n    ...", []),
         ("@tool(description='Find it.')\ndef f(q: str) -> str:\n    ...", []),
         ("def f(q: str) -> str:\n    return q", []),
+        ("from pydantic import BaseModel\nclass S(BaseModel):\n    'Find it.'\n    q: str\n@tool(args_schema=S)\ndef f(q: str) -> str:\n    ...", []),
+        ("from pydantic import BaseModel\nclass S(BaseModel):\n    q: str\n@tool(args_schema=S)\ndef f(q: str) -> str:\n    ...", ["f"]),
     ],
 )
 def test_a_tool_needs_a_docstring_as_in_langchain(code, names):
@@ -300,3 +304,224 @@ def test_a_tool_without_a_docstring_on_an_api_slide_is_a_defect(outline):
     slide["content"]["api"] = "@tool\ndef search_catalog(q: str) -> str:\n    return q"
     syntax = check_examples(Outline.model_validate(outline), CATALOG)[0]
     assert not syntax.passed and "needs a docstring" in syntax.details[0]
+
+
+@pytest.mark.parametrize(
+    "code, names",
+    [
+        ("from langchain.agents import create_agent\ncreate_agent(model=llm, tools=[])\nHumanMessage('x')", ["HumanMessage", "llm"]),
+        ("import os.path as p, json\nfor i in range(3):\n    print(p.sep, json, i)", []),
+        ("def f(a, *b, c=1, **d):\n    return [x for x in (a, b, c, d)]\nprint((lambda q: q)(f(1)))", []),
+        ("try:\n    pass\nexcept ValueError as e:\n    print(e)\nwith open('x') as h:\n    print(h)\nif (n := 3):\n    print(n)", []),
+        ("match [1]:\n    case [a, *rest]:\n        print(a, rest)\n    case {'k': v, **more}:\n        print(v, more)", []),
+        ("class A:\n    x: int = 1\nprint(A().x, __name__)", []),
+        ("from os import *\nprint(getcwd())", []),
+    ],
+)
+def test_undefined_names(code, names):
+    assert examples.undefined_names(code) == names
+
+
+def test_an_illustration_with_a_missing_import_is_a_defect(single):
+    content = find(single, "agent-code")["content"]
+    content.update(output_kind="illustration", input="ChatOpenAI(model='x').invoke([HumanMessage('hi')])", expected_output="hi")
+    assert "HumanMessage" in failed(single)["measured_examples"][0]
+
+
+TOOL = """from langchain_core.tools import tool
+
+@tool
+def search_catalog(topic: str) -> list:
+    \"\"\"Find courses.\"\"\"
+    return [topic]
+"""
+MODEL_EXAMPLES = {
+    "manual loop": """from langchain_openai import ChatOpenAI
+from langchain_core.messages import HumanMessage, ToolMessage
+llm = ChatOpenAI(model="gpt-5.4-mini").bind_tools([search_catalog])
+messages = [HumanMessage("Which courses teach agents?")]
+ai = llm.invoke(messages)
+call = ai.tool_calls[0]
+result = search_catalog.invoke(call["args"])
+messages += [ai, ToolMessage(str(result), tool_call_id=call["id"])]
+print(call["name"], llm.invoke(messages).content)""",
+    "routed graph": """from langchain_openai import ChatOpenAI
+from langgraph.graph import START, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode, tools_condition
+llm = ChatOpenAI(model="gpt-5.4-mini").bind_tools([search_catalog])
+builder = StateGraph(MessagesState)
+builder.add_node("model", lambda state: {"messages": [llm.invoke(state["messages"])]})
+builder.add_node("tools", ToolNode([search_catalog]))
+builder.add_edge(START, "model")
+builder.add_conditional_edges("model", tools_condition)
+builder.add_edge("tools", "model")
+print(len(builder.compile().invoke({"messages": "hi"})["messages"]))""",
+    "agent with memory and middleware": """from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langgraph.checkpoint.memory import InMemorySaver
+limit = ModelCallLimitMiddleware(run_limit=5)
+agent = create_agent("openai:gpt-5.4-mini", tools=[search_catalog], middleware=[limit], checkpointer=InMemorySaver())
+config = {"configurable": {"thread_id": "1"}}
+print(agent.invoke({"messages": [{"role": "user", "content": "hi"}]}, config)["messages"][-1].content)""",
+    "deep agent": """from deepagents import create_deep_agent
+from deepagents.backends import FilesystemBackend
+backend = FilesystemBackend(root_dir="workspace", virtual_mode=True)
+agent = create_deep_agent(model="openai:gpt-5.4-mini", tools=[search_catalog], skills=["/skills/"], backend=backend)
+print(agent.invoke({"messages": [{"role": "user", "content": "Write a guide"}]})["messages"][-1].text)""",
+    "streaming": """from langchain_openai import ChatOpenAI
+for chunk in ChatOpenAI(model="gpt-5.4-mini").stream("hi"):
+    print(chunk.text)""",
+}
+
+
+@pytest.mark.parametrize("name", MODEL_EXAMPLES)
+def test_correct_examples_run_with_the_fake_model(name):
+    program = f"{TOOL}\n{MODEL_EXAMPLES[name]}"
+    assert examples.not_measurable(program) and not examples.no_fake_run(program) and not examples.undefined_names(program)
+    succeeded, output = examples.run_program(program, CATALOG, fake_model=True)
+    assert succeeded and output.strip(), output
+
+
+@pytest.mark.parametrize(
+    "ask, problem",
+    [("print(agent.invoke('Build a guide'))", "Expected dict"), ("agent.invoke({'messages': 'hi'})", "prints nothing")],
+)
+def test_a_wrong_use_of_an_agent_is_found_without_a_real_model(single, ask, problem):
+    code = "from deepagents import create_deep_agent\n\nagent = create_deep_agent(model='openai:gpt-5.4')"
+    content = find(single, "agent-code")["content"]
+    content.update(expected_output="Saved", output_kind="illustration", code=code, input=ask)
+    assert problem in failed(single)["measured_examples"][0]
+
+
+# Correct code that a fixed answer cannot satisfy, and what the fake model makes of it
+DEPENDS_ON_THE_ANSWER = {
+    "routing by the answer": """from typing import TypedDict
+from langchain_openai import ChatOpenAI
+from langgraph.graph import END, START, StateGraph
+class State(TypedDict):
+    intent: str
+llm = ChatOpenAI(model="gpt-5.4-mini")
+g = StateGraph(State)
+g.add_node("classify", lambda s: {"intent": llm.invoke("catalog or chat?").text})
+g.add_edge(START, "classify")
+g.add_conditional_edges("classify", lambda s: s["intent"], {"catalog": END, "chat": END})
+print(g.compile().invoke({"intent": ""}))""",
+    "a file of the deep agent": """from deepagents import create_deep_agent
+agent = create_deep_agent(model="openai:gpt-5.4-mini", tools=[search_catalog])
+r = agent.invoke({"messages": [("user", "Write /guide.md")]})
+print(r["files"]["/guide.md"]["content"])""",
+    "a file on the disk": """from pathlib import Path
+from deepagents import create_deep_agent
+from deepagents.backends import FilesystemBackend
+agent = create_deep_agent(model="openai:gpt-5.4-mini", backend=FilesystemBackend(root_dir=".", virtual_mode=True))
+agent.invoke({"messages": [("user", "Write /guide.md")]})
+print(Path("guide.md").read_text())""",
+    "a lookup by ID": """from langchain.agents import create_agent
+from langchain_core.tools import tool
+@tool
+def hours(course_id: str) -> int:
+    \"\"\"Hours of a course.\"\"\"
+    return {"AI101": 24}[course_id]
+agent = create_agent("openai:gpt-5.4-mini", tools=[hours])
+print(agent.invoke({"messages": [("user", "How long is AI101?")]})["messages"][-1].text)""",
+    "output only for some answers": """from langchain_openai import ChatOpenAI
+if "yes" in ChatOpenAI(model="gpt-5.4-mini").invoke("yes or no?").text:
+    print("yes")""",
+}
+
+
+@pytest.mark.parametrize("name", DEPENDS_ON_THE_ANSWER)
+def test_a_failure_that_depends_on_the_answer_is_not_a_defect(single, name):
+    content = find(single, "agent-code")["content"]
+    code = f"{TOOL}\n{DEPENDS_ON_THE_ANSWER[name]}"
+    content.update(expected_output="Saved", output_kind="illustration", code=code, input="done = True", depends_on=[])
+    assert failed(single) == {}
+    check = check_examples(Outline.model_validate(single), CATALOG)[1]
+    assert "agent-code: needs a model; not confirmed" in check.info and check.accepted == ["agent-code"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from typing import Literal\nfrom langchain_core.tools import tool\nfrom langchain_openai import ChatOpenAI\n@tool\ndef find(level: Literal['beginner', 'advanced']) -> str:\n    'Find.'\n    return level\n"
+        "ai = ChatOpenAI(model='x').bind_tools([find]).invoke('hi')\nprint(find.invoke(ai.tool_calls[0]['args']))",
+        "from langchain_core.tools import tool\nfrom langchain_openai import ChatOpenAI\n@tool('search_catalog')\ndef search(topic: str) -> str:\n    'Find.'\n    return topic\n"
+        "ai = ChatOpenAI(model='x').bind_tools([search]).invoke('hi')\nprint(ai.tool_calls[0]['name'])",
+    ],
+)
+def test_the_fake_model_uses_the_allowed_values_and_the_given_name_of_a_tool(code):
+    succeeded, output = examples.run_program(code, CATALOG, fake_model=True)
+    assert succeeded and output.strip() in ("beginner", "search_catalog"), output
+
+
+def test_a_result_without_the_attribute_is_a_defect_also_after_the_answer(single):
+    code = "from langchain.agents import create_agent\n\nagent = create_agent('openai:gpt-5.4')"
+    content = find(single, "agent-code")["content"]
+    content.update(expected_output="Saved", output_kind="illustration", code=code, input="print(agent.invoke({'messages': 'hi'}).content)")
+    assert "'dict' object has no attribute 'content'" in failed(single)["measured_examples"][0]
+
+
+@pytest.mark.parametrize("field, problem", [("content", "print `.text`"), ("text", None)])
+def test_a_deep_agent_with_a_model_name_answers_in_blocks(single, field, problem):
+    """deepagents turns on the Responses API for `openai:...`, so `.content` is a list there."""
+    code = "from deepagents import create_deep_agent\n\nagent = create_deep_agent(model='openai:gpt-5.4')"
+    ask = f"print(agent.invoke({{'messages': 'hi'}})['messages'][-1].{field})"
+    find(single, "agent-code")["content"].update(expected_output="Saved", output_kind="illustration", code=code, input=ask)
+    found = failed(single)
+    assert problem in found["measured_examples"][0] if problem else found == {}
+
+
+@pytest.mark.parametrize("model", ["", "model='google_genai:gemini-2.5-pro'", "model='anthropic:claude-sonnet-5-6'"])
+def test_a_model_of_another_provider_is_not_a_defect(single, model):
+    code = f"from deepagents import create_deep_agent\n\nagent = create_deep_agent({model})"
+    ask = "print(agent.invoke({'messages': 'hi'})['messages'][-1].text)"
+    find(single, "agent-code")["content"].update(expected_output="Saved", output_kind="illustration", code=code, input=ask)
+    assert failed(single) == {}
+
+
+@pytest.mark.parametrize(
+    "code, ask",
+    [
+        ("from langchain_openai import ChatOpenAI\n\nreply = ChatOpenAI(model='gpt-5.4').invoke('hi')", "print(reply.content_blocks)"),
+        ("from deepagents import create_deep_agent\n\nagent = create_deep_agent(model='openai:gpt-5.4')", "print(agent.invoke({'messages': 'hi'}))"),
+    ],
+)
+def test_printing_blocks_or_a_whole_result_on_purpose_is_accepted(single, code, ask):
+    find(single, "agent-code")["content"].update(expected_output="Saved", output_kind="illustration", code=code, input=ask)
+    assert failed(single) == {}
+
+
+def test_a_wrong_input_is_a_defect_also_after_a_correct_call(single):
+    code = "from langchain.agents import create_agent\n\nagent = create_agent('openai:gpt-5.4')\nagent.invoke({'messages': 'hi'})"
+    find(single, "agent-code")["content"].update(expected_output="x", output_kind="illustration", code=code, input="print(agent.invoke('hi'))")
+    assert "Expected dict" in failed(single)["measured_examples"][0]
+
+
+def test_structured_output_of_an_agent_is_not_tried():
+    program = "from langchain.agents import create_agent\nagent = create_agent('openai:gpt-5.4', response_format=dict)"
+    assert examples.no_fake_run(program) == "it needs structured output"
+
+
+def test_an_option_that_turns_on_the_responses_api_is_noticed(single):
+    code = "from langchain_openai import ChatOpenAI\n\nllm = ChatOpenAI(model='gpt-5.4-mini', reasoning={'effort': 'low'})"
+    find(single, "agent-code")["content"].update(expected_output="x", output_kind="illustration", code=code, input="print(llm.invoke('hi').content)")
+    assert "print `.text`" in failed(single)["measured_examples"][0]
+
+
+def test_type_parameters_are_defined_names():
+    assert examples.undefined_names("def first[T](items: list[T]) -> T:\n    return items[0]") == []
+
+
+def test_an_incomplete_sub_agent_is_reported_with_all_its_required_fields(single):
+    code = "from deepagents import create_deep_agent\n\nagent = create_deep_agent(model='openai:gpt-5.4', subagents=[{'name': 'writer'}])"
+    content = find(single, "agent-code")["content"]
+    content.update(expected_output="Saved", output_kind="illustration", code=code, input="print(agent.invoke({'messages': 'hi'}))")
+    assert "`name`, `description` and `system_prompt`" in failed(single)["measured_examples"][0]
+
+
+def test_structured_output_is_accepted_and_reported_as_not_tried(single):
+    code = "from langchain_openai import ChatOpenAI\n\nllm = ChatOpenAI(model='x').with_structured_output(dict)"
+    content = find(single, "agent-code")["content"]
+    content.update(expected_output="Saved", output_kind="illustration", code=code, input="print(llm.invoke('hi'))")
+    assert failed(single) == {}
+    assert "not tried: it needs structured output" in check_examples(Outline.model_validate(single), CATALOG)[1].info

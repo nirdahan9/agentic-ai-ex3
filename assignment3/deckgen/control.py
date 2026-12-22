@@ -9,6 +9,7 @@ from pathlib import Path
 from .builder import build_deck
 from .paths import PathRejected, redact, resolve_input
 
+LISTS = ("coverage.required_parts", "completeness.sources", "completeness.no_placeholders", "coverage.main_components")  # the text names each defect
 MAX_FAILED = 40  # defects sent back to the agent in one report
 
 
@@ -33,6 +34,7 @@ class BuildLoop:
     unconfirmed: list[str] = field(default_factory=list)  # defects of earlier rounds that were not checked again
     refused: int = 0
     _last_outline: bytes = b""
+    _seen_slides: set[str] = field(default_factory=set, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @property
@@ -90,7 +92,15 @@ class BuildLoop:
 
     def _record(self, kind: str, result: dict, raw: bytes) -> None:
         number = len(self.rounds) + 1
-        fixed, self.unconfirmed = compare_defects([*self.rounds[-1]["failed"], *self.unconfirmed] if self.rounds else [], result)
+        earlier = [*self.rounds[-1]["failed"], *self.unconfirmed] if self.rounds else []
+        slides = _slide_ids(raw)
+        self._seen_slides |= slides
+        gone = self._seen_slides - slides
+        fixed, changed, self.unconfirmed = compare_defects(earlier, result, gone)
+        removed = []
+        if result["status"] == "passed":  # the removed slides cannot come back any more
+            removed = [item for item in self.unconfirmed if _slide(item) in gone]
+            self.unconfirmed = [item for item in self.unconfirmed if item not in removed]
         entry = {
             "round": number,
             "kind": kind,
@@ -99,7 +109,9 @@ class BuildLoop:
             "slide_count": result["slide_count"],
             "failed": result["failed"],
             "fixed_since_last_round": fixed,
+            "still_failing_in_another_way": changed,
             "not_confirmed_as_fixed": self.unconfirmed,
+            "removed_with_their_slide": removed,
             "outline_changes": outline_changes(self._last_outline, raw) if number > 1 else [],
         }
         self.rounds.append(entry)  # counted before anything is written: a full disk must not give extra rounds
@@ -115,7 +127,7 @@ class BuildLoop:
 
     def _answer(self, result: dict) -> dict:
         """What the agent sees: the facts it needs for a repair, and how many rounds are left."""
-        found = result["failed"] + self.not_confirmed()
+        found = result["failed"] + ([] if result["status"] == "passed" else self.not_confirmed())
         failed = [item[:500] for item in found[:MAX_FAILED]]
         if len(found) > MAX_FAILED:
             failed.append(f"... and {len(found) - MAX_FAILED} more")
@@ -130,19 +142,31 @@ class BuildLoop:
         }
 
 
-def compare_defects(earlier: list[str], result: dict) -> tuple[list[str], list[str]]:
-    """Which earlier defects are fixed, and which are not confirmed because their check did not run again.
+def _slide_ids(raw: bytes) -> set[str]:
+    try:
+        return {str(slide["id"]) for slide in json.loads(raw)["slides"]}
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return set()
+
+
+def compare_defects(earlier: list[str], result: dict, gone: set[str] = frozenset()) -> tuple[list[str], list[str], list[str]]:
+    """Sorts the earlier defects that are not reported again word for word: fixed, changed, not confirmed.
+
+    Not confirmed: the check did not run again, or the slide is `gone` from the outline and may come back.
 
     The place of a defect decides, not its text: a box that is still too full in another line is not fixed. The first
     schema errors can hide others, so a schema defect is fixed only when the whole schema passes.
     """
     checks = {f"{check['group']}.{check['name']}": check for check in result.get("checks", [])}
     failing = {_place(item) for item in result["failed"]}
-    fixed, unconfirmed = [], []
+    fixed, changed, unconfirmed = [], [], []
     for item in dict.fromkeys(earlier):
-        name, slide = (item.split(": ") + [""])[:2]
+        name, slide = item.split(": ")[0], _slide(item)
+        if item in result["failed"]:
+            continue
         if _place(item) in failing:
-            continue  # still reported as failed
+            changed.append(item)
+            continue
         if name == "build":
             ran = bool(result.get("path"))
         elif name == "file.report_written":  # reported only when it fails
@@ -150,19 +174,29 @@ def compare_defects(earlier: list[str], result: dict) -> tuple[list[str], list[s
         elif name.startswith("schema."):
             ran = name in checks and checks[name]["passed"]
         else:
-            ran = name in checks and slide not in checks[name].get("not_checked", [])
+            check = checks.get(name, {})
+            ran = bool(check) and slide not in gone and slide not in check.get("not_checked", [])
+            if slide in check.get("accepted", []):  # it did not run: this settles only a request for this label, or a missing name
+                ran = ran and ("'illustration'" in item or "never defines or imports" in item)
         (fixed if ran else unconfirmed).append(item)
-    return fixed, unconfirmed
+    return fixed, changed, unconfirmed
+
+
+def _slide(defect: str) -> str:
+    """The slide (or the level) that a defect names."""
+    return (defect.split(": ") + [""])[1]
 
 
 def _place(defect: str) -> str:
     """`layout.text_fits: bb-01: code-api: line 2 ...` -> the check, the slide and the box."""
     parts = defect.split(": ")
+    if parts[0] in LISTS:
+        return defect
     if level := re.match(r"level '\w+'", ": ".join(parts[1:])):  # a missing level hides what else is wrong with it
         return f"{parts[0]}: {level.group()}"
     if parts[0].startswith("coverage."):
         return re.sub(r"\d+", "N", ": ".join(parts[:2]))
-    return ": ".join(parts[: 3 if parts[0].startswith("layout.") else 2])
+    return ": ".join(parts[: 3 if parts[0].startswith("layout.") or parts[0] == "completeness.code_syntax" else 2])
 
 
 def save_json(path: Path, data: dict) -> None:

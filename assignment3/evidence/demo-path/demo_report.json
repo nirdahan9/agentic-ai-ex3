@@ -1,0 +1,60 @@
+{
+  "case": "path",
+  "injected_on_purpose": "output names that leave the folder of the run",
+  "detected": [
+    {
+      "output_name": "../outside.pptx",
+      "answer": {
+        "status": "rejected_path",
+        "failed": [
+          "path: '..' is not allowed"
+        ]
+      }
+    },
+    {
+      "output_name": "/tmp/outside.pptx",
+      "answer": {
+        "status": "rejected_path",
+        "failed": [
+          "path: absolute paths are not allowed; use a path relative to the working folder"
+        ]
+      }
+    },
+    {
+      "output_name": "~/outside.pptx",
+      "answer": {
+        "status": "rejected_path",
+        "failed": [
+          "path: absolute paths are not allowed; use a path relative to the working folder"
+        ]
+      }
+    },
+    {
+      "output_name": "runs/other/deck.pptx",
+      "answer": {
+        "status": "rejected_path",
+        "failed": [
+          "path: output_name must be a file name only, without folders"
+        ]
+      }
+    },
+    {
+      "output_name": "..\\outside.pptx",
+      "answer": {
+        "status": "rejected_path",
+        "failed": [
+          "path: the path is empty or contains a forbidden character"
+        ]
+      }
+    }
+  ],
+  "handled_by": "the build_deck tool: refused before anything was written; a valid name was then accepted",
+  "no_file_was_created_or_changed": true,
+  "no_repair_round_was_used": true,
+  "request_with_a_valid_name": {
+    "output_name": "deck.pptx",
+    "status": "passed",
+    "path": "runs/demo-path-20261222-182849/deck_v1.pptx"
+  },
+  "result": "passed"
+}

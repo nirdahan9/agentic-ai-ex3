@@ -1,0 +1,70 @@
+{
+  "status": "passed",
+  "model": "gpt-5.4",
+  "sample": false,
+  "injected_failure": "bb-03: the text of the card 'limitation' grew from 61 to 655 characters",
+  "deck": "runs/demo-crowded-20261222-182854/deck_v2.pptx",
+  "outline_of_the_deck": "runs/demo-crowded-20261222-182854/deck_v2.spec.json",
+  "remaining_defects": [],
+  "stopped_by": null,
+  "limits": {
+    "spec_attempts": 3,
+    "repairs": 2,
+    "model_calls": 40,
+    "seconds": 1200,
+    "cost_usd": 0.5
+  },
+  "used": {
+    "model_calls": 7,
+    "seconds": 53.5,
+    "input_tokens": 109296,
+    "cached_tokens": 93952,
+    "output_tokens": 1146,
+    "estimated_cost_usd": 0.079,
+    "repairs": 1,
+    "refused_builds": 0
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "kind": "first_build",
+      "status": "failed_checks",
+      "path": "runs/demo-crowded-20261222-182854/deck_v1.pptx",
+      "slide_count": 22,
+      "failed": [
+        "layout.text_fits: bb-03: body-limitation: the text needs about 5.7 in of height and has 1.7 in; shorten it"
+      ],
+      "fixed_since_last_round": [],
+      "still_failing_in_another_way": [],
+      "not_confirmed_as_fixed": [],
+      "removed_with_their_slide": [],
+      "outline_changes": []
+    },
+    {
+      "round": 2,
+      "kind": "repair",
+      "status": "passed",
+      "path": "runs/demo-crowded-20261222-182854/deck_v2.pptx",
+      "slide_count": 22,
+      "failed": [],
+      "fixed_since_last_round": [
+        "layout.text_fits: bb-03: body-limitation: the text needs about 5.7 in of height and has 1.7 in; shorten it"
+      ],
+      "still_failing_in_another_way": [],
+      "not_confirmed_as_fixed": [],
+      "removed_with_their_slide": [],
+      "outline_changes": [
+        "bb-03: changed content.limitation"
+      ]
+    }
+  ],
+  "skill_evidence": {
+    "whole_skill_read_before_writing": true,
+    "ids_follow_the_skill": "12 of 12",
+    "transitions_follow_the_skill": "3 of 3"
+  },
+  "agent_statement": {
+    "note": "Written by the model. Not evidence and not used for the status.",
+    "text": "המצגת נבנתה מחדש ועברה את כל הבדיקות.\n\nקובץ:\n`/runs/demo-crowded-20261222-182854/deck_v2.pptx`\n\nמה תוקן:\n- קוצר הטקסט בשדה `content.limitation` של השקופית `bb-03` כדי שייכנס לתיבה.\n\nתוצאת הבנייה:\n- `status`: `passed`\n- `slide_count`: `22`\n- כל בדיקות ה-schema, התוכן, הקוד וה-layout עברו, כולל `layout.text_fits: true`"
+  }
+}

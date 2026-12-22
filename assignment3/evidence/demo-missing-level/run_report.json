@@ -1,0 +1,96 @@
+{
+  "status": "passed",
+  "model": "gpt-5.4",
+  "sample": false,
+  "injected_failure": "removed the level 'harness' (slides harness-01, harness-02, harness-03)",
+  "deck": "runs/demo-missing-level-20261222-182854/deck_v1.pptx",
+  "outline_of_the_deck": "runs/demo-missing-level-20261222-182854/deck_v1.spec.json",
+  "remaining_defects": [],
+  "stopped_by": null,
+  "limits": {
+    "spec_attempts": 3,
+    "repairs": 2,
+    "model_calls": 40,
+    "seconds": 1200,
+    "cost_usd": 0.5
+  },
+  "used": {
+    "model_calls": 19,
+    "seconds": 139.6,
+    "input_tokens": 484732,
+    "cached_tokens": 451584,
+    "output_tokens": 6036,
+    "estimated_cost_usd": 0.2863,
+    "repairs": 0,
+    "refused_builds": 0
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "kind": "no_deck",
+      "status": "invalid_spec",
+      "path": null,
+      "slide_count": 0,
+      "failed": [
+        "coverage.slide_count: 19 slides; 20-24 are required",
+        "coverage.four_levels: level 'harness' is missing"
+      ],
+      "fixed_since_last_round": [],
+      "still_failing_in_another_way": [],
+      "not_confirmed_as_fixed": [],
+      "removed_with_their_slide": [],
+      "outline_changes": []
+    },
+    {
+      "round": 2,
+      "kind": "no_deck",
+      "status": "invalid_spec",
+      "path": null,
+      "slide_count": 0,
+      "failed": [
+        "completeness.measured_examples: harness-02: the example fails even with a fake model in place of the real one: ImportError: cannot import name 'FilesystemBackend' from 'deepagents' ([local]/lib/python3.12/site-packages/deepagents/__init__.py) (at: from deepagents import FilesystemBackend)",
+        "layout.text_fits: harness-01: code-api: line 14 has 45 characters and at most 44 fit; split inside parentheses, or shorten"
+      ],
+      "fixed_since_last_round": [
+        "coverage.slide_count: 19 slides; 20-24 are required",
+        "coverage.four_levels: level 'harness' is missing"
+      ],
+      "still_failing_in_another_way": [],
+      "not_confirmed_as_fixed": [],
+      "removed_with_their_slide": [],
+      "outline_changes": [
+        "harness-01: added",
+        "harness-02: added",
+        "harness-03: added"
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "first_build",
+      "status": "passed",
+      "path": "runs/demo-missing-level-20261222-182854/deck_v1.pptx",
+      "slide_count": 22,
+      "failed": [],
+      "fixed_since_last_round": [
+        "completeness.measured_examples: harness-02: the example fails even with a fake model in place of the real one: ImportError: cannot import name 'FilesystemBackend' from 'deepagents' ([local]/lib/python3.12/site-packages/deepagents/__init__.py) (at: from deepagents import FilesystemBackend)",
+        "layout.text_fits: harness-01: code-api: line 14 has 45 characters and at most 44 fit; split inside parentheses, or shorten"
+      ],
+      "still_failing_in_another_way": [],
+      "not_confirmed_as_fixed": [],
+      "removed_with_their_slide": [],
+      "outline_changes": [
+        "harness-01: changed content.api",
+        "harness-02: changed content.code"
+      ]
+    }
+  ],
+  "skill_evidence": {
+    "whole_skill_read_before_writing": true,
+    "ids_follow_the_skill": "12 of 12",
+    "transitions_follow_the_skill": "3 of 3"
+  },
+  "agent_statement": {
+    "note": "Written by the model. Not evidence and not used for the status.",
+    "text": "נבנתה מצגת תקינה מחדש.\n\nתוצאה:\n- קובץ: `runs/demo-missing-level-20261222-182854/deck_v1.pptx`\n- סטטוס build: `passed`\n- מספר שקופיות: `22`\n\nתיקונים שבוצעו:\n- נוספו 3 שקופיות לרמת `harness`:\n  - `harness-01` מנגנון ו-API\n  - `harness-02` קוד, קלט ופלט\n  - `harness-03` תוצאה, מגבלה, שימוש ואחריות\n- כיסוי הרמות הושלם כך שכל ארבע הרמות מופיעות\n- מספר השקופיות הועלה מ-19 ל-22\n- תוקן import בעייתי בדוגמת הקוד\n- קוצר API בשקופית `harness-01` כדי שייכנס בפריסה\n\nכל הבדיקות עברו, כולל:\n- schema\n- coverage\n- examples\n- text fits\n- no overlap\n- reopen validation"
+  }
+}

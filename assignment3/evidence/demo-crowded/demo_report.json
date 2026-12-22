@@ -1,0 +1,24 @@
+{
+  "case": "crowded",
+  "injected_on_purpose": "bb-03: the text of the card 'limitation' grew from 61 to 655 characters",
+  "detected": [
+    "layout.text_fits: bb-03: body-limitation: the text needs about 5.7 in of height and has 1.7 in; shorten it"
+  ],
+  "handled_by": "the agent (gpt-5.4), within the usual limits",
+  "changed_since_the_injection": [
+    "bb-03: changed content.limitation"
+  ],
+  "result": "passed",
+  "remaining_defects": [],
+  "deck": "runs/demo-crowded-20261222-182854/deck_v2.pptx",
+  "used": {
+    "model_calls": 7,
+    "seconds": 53.5,
+    "input_tokens": 109296,
+    "cached_tokens": 93952,
+    "output_tokens": 1146,
+    "estimated_cost_usd": 0.079,
+    "repairs": 1,
+    "refused_builds": 0
+  }
+}

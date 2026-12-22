@@ -1,0 +1,200 @@
+{
+  "round": 2,
+  "kind": "no_deck",
+  "status": "invalid_spec",
+  "path": null,
+  "slide_count": 0,
+  "failed": [
+    "completeness.measured_examples: harness-02: the example fails even with a fake model in place of the real one: ImportError: cannot import name 'FilesystemBackend' from 'deepagents' ([local]/lib/python3.12/site-packages/deepagents/__init__.py) (at: from deepagents import FilesystemBackend)",
+    "layout.text_fits: harness-01: code-api: line 14 has 45 characters and at most 44 fit; split inside parentheses, or shorten"
+  ],
+  "fixed_since_last_round": [
+    "coverage.slide_count: 19 slides; 20-24 are required",
+    "coverage.four_levels: level 'harness' is missing"
+  ],
+  "still_failing_in_another_way": [],
+  "not_confirmed_as_fixed": [],
+  "removed_with_their_slide": [],
+  "outline_changes": [
+    "harness-01: added",
+    "harness-02: added",
+    "harness-03: added"
+  ],
+  "checks": [
+    {
+      "group": "schema",
+      "name": "valid_schema",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "slide_count",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "four_levels",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "main_components",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "order_and_transitions",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "required_parts",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "unique_ids",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "speaker_notes",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "sources",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "no_placeholders",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "density_and_tables",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "code_syntax",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "measured_examples",
+      "passed": false,
+      "details": [
+        "harness-02: the example fails even with a fake model in place of the real one: ImportError: cannot import name 'FilesystemBackend' from 'deepagents' ([local]/lib/python3.12/site-packages/deepagents/__init__.py) (at: from deepagents import FilesystemBackend)"
+      ],
+      "info": "2 measured examples executed; 1 illustrations accepted without a measured output (agent-02: needs a model; the code ran with a fake model)",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "drawn",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "within_bounds",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "no_overlap",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "text_fits",
+      "passed": false,
+      "details": [
+        "harness-01: code-api: line 14 has 45 characters and at most 44 fit; split inside parentheses, or shorten"
+      ],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "text_direction",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "fonts",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    }
+  ]
+}

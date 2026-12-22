@@ -109,7 +109,7 @@ def run(
     Only for the failure demonstrations: with `broken_outline`, code builds that outline first and the agent repairs it.
     `injected_failure` says what was broken on purpose; it goes into the report and is not told to the agent.
 
-    `revise` corrects a finished deck after a review by people: {"outline": bytes, "notes": str, "source": str}. The agent
+    `revise` corrects a finished deck after a review: {"outline": bytes, "notes": str, "source": str}. The agent
     edits a copy of that outline by the notes. The checks cannot tell whether a note was handled, so the report lists the
     notes next to every change that was made. A revision without any change ends as `nothing_revised`.
     """

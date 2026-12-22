@@ -1,0 +1,226 @@
+{
+  "round": 1,
+  "kind": "first_build",
+  "status": "failed_checks",
+  "path": "runs/demo-crowded-20261222-182854/deck_v1.pptx",
+  "slide_count": 22,
+  "failed": [
+    "layout.text_fits: bb-03: body-limitation: the text needs about 5.7 in of height and has 1.7 in; shorten it"
+  ],
+  "fixed_since_last_round": [],
+  "still_failing_in_another_way": [],
+  "not_confirmed_as_fixed": [],
+  "removed_with_their_slide": [],
+  "outline_changes": [],
+  "checks": [
+    {
+      "group": "schema",
+      "name": "valid_schema",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "slide_count",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "four_levels",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "main_components",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "order_and_transitions",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "coverage",
+      "name": "required_parts",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "unique_ids",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "speaker_notes",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "sources",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "no_placeholders",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "density_and_tables",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "code_syntax",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "completeness",
+      "name": "measured_examples",
+      "passed": true,
+      "details": [],
+      "info": "2 measured examples executed; 2 illustrations accepted without a measured output (agent-02: needs a model; the code ran with a fake model; harness-02: needs a model; the code ran with a fake model)",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "file",
+      "name": "reopens",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "file",
+      "name": "slide_count_matches",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "file",
+      "name": "text_matches",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "drawn",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "within_bounds",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "no_overlap",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "text_fits",
+      "passed": false,
+      "details": [
+        "bb-03: body-limitation: the text needs about 5.7 in of height and has 1.7 in; shorten it"
+      ],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "text_direction",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "layout",
+      "name": "fonts",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    },
+    {
+      "group": "file",
+      "name": "checks_completed",
+      "passed": true,
+      "details": [],
+      "info": "",
+      "not_checked": [],
+      "accepted": []
+    }
+  ]
+}

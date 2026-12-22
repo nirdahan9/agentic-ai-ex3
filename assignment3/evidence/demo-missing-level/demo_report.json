@@ -1,0 +1,27 @@
+{
+  "case": "missing-level",
+  "injected_on_purpose": "removed the level 'harness' (slides harness-01, harness-02, harness-03)",
+  "detected": [
+    "coverage.slide_count: 19 slides; 20-24 are required",
+    "coverage.four_levels: level 'harness' is missing"
+  ],
+  "handled_by": "the agent (gpt-5.4), within the usual limits",
+  "changed_since_the_injection": [
+    "harness-01: added",
+    "harness-02: added",
+    "harness-03: added"
+  ],
+  "result": "passed",
+  "remaining_defects": [],
+  "deck": "runs/demo-missing-level-20261222-182854/deck_v1.pptx",
+  "used": {
+    "model_calls": 19,
+    "seconds": 139.6,
+    "input_tokens": 484732,
+    "cached_tokens": 451584,
+    "output_tokens": 6036,
+    "estimated_cost_usd": 0.2863,
+    "repairs": 0,
+    "refused_builds": 0
+  }
+}

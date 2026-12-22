@@ -1,6 +1,6 @@
 # Changes between the runs
 
-What people changed by hand, and why. No slide was edited by hand, and one label was edited by hand in the outline (see "Manual change" at the end). Up to full run 5 every fix went into the Skill or the code, and the agent then created the deck again. The next correction was different: people wrote 18 review notes, most of them with the new wording, and the agent applied them to the finished outline. The budget below is an estimate from the token counts.
+What was changed between the runs outside the agent, and why. No slide was edited by hand, and one label was edited by hand in the outline (see "Manual change" at the end). Up to full run 5 every fix went into the Skill or the code, and the agent then created the deck again. The next correction was different: 18 review notes, most of them with the new wording, were prepared with an AI coding assistant and thoroughly checked and approved by us, and the agent applied them to the finished outline. The budget below is an estimate from the token counts.
 
 | Run | Mode | Result | Cost |
 |---|---|---|---|
@@ -112,6 +112,6 @@ The three failure demos ran again on the outline of `20261222-182429` and passed
 
 Note 17 of the review used the short name of level 4, so the agent shortened the label in the diagram of `open-03`. The assignment and the Skill call this level "מסגרת עבודה לסוכן".
 
-- Changed by hand in a copy of the outline of `20261222-182429`: `open-03`, label of the fourth layer, "מסגרת עבודה" to "מסגרת עבודה לסוכן". Nothing else.
+- Changed directly, at our request, in a copy of the outline of `20261222-182429`: `open-03`, label of the fourth layer, "מסגרת עבודה" to "מסגרת עבודה לסוכן". Nothing else.
 - `rebuild.py` then built the whole deck again from that outline, without a model. All the checks passed, and a comparison of the texts and notes of both decks shows only this difference.
 - The result, `manual-20261222-open-03-label`, is the final deck. The failure demos ran on the outline before this change of one label.

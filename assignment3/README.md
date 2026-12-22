@@ -1,6 +1,19 @@
 # Assignment 3: Deep Agent deck generator
 
-Work in progress: the final deck, the notebook and the evidence of the full run are added in the next stages.
+A Deep Agent reads a Skill and a brief, writes an outline and builds a complete Hebrew deck about the four LangChain abstraction levels. Code checks the result and limits the repairs.
+
+| What | Where |
+|---|---|
+| Final deck (22 slides), PDF, outline and check report | [final/](final/): `deck.pptx`, `deck.pdf`, `outline.json`, `deck.report.json` |
+| Notebook with the whole sequence, already executed | [assignment_03.ipynb](assignment_03.ipynb) |
+| Logs and reports of the real runs, and the failure demonstrations | [evidence/](evidence/README.md) |
+| The Skill | [workspace/skills/four-levels-he-deck/](workspace/skills/four-levels-he-deck/SKILL.md) |
+| Brief and sources | [workspace/brief.json](workspace/brief.json), [workspace/sources.json](workspace/sources.json) |
+| Changes between the runs, manual changes and costs | [changes.md](changes.md) |
+
+**How the final deck was made.** The agent wrote the outline from the brief and repaired it once. The slides were then reviewed, and 18 notes, most of them with the corrected wording, were prepared with an AI coding assistant and thoroughly checked and approved by us. The agent applied the notes to the outline. Finally one label was corrected directly in the outline, at our request, and code built the deck again. No slide was edited by hand. The details are in [evidence/](evidence/README.md).
+
+There are two separate ways to run it: [without an LLM](#build-and-check-without-an-llm) (free, from the saved outline) and [with the agent](#run-the-agent-paid) (paid, from the brief).
 
 ## Setup
 
@@ -37,6 +50,17 @@ The library versions are the ones of the course environment; nothing was upgrade
 | pypdfium2 (renders the PDF to images) | 5.2.0 |
 | pytest, pytest-xdist (tests) | 9.2.0, 3.9.0 |
 
+## Notebook
+
+Open `assignment_03.ipynb` with the Python of `.venv` as its kernel, or run it from the command line:
+
+```bash
+mkdir -p rebuilt
+.venv/bin/jupyter execute assignment_03.ipynb --output=rebuilt/notebook_executed.ipynb
+```
+
+By default it uses `final/outline.json` and needs no API key. Only `RUN_AGENT = True` in its first code cell starts the paid agent. New files go to `rebuilt/notebook/`.
+
 ## Run the agent (paid)
 
 ```bash
@@ -72,9 +96,9 @@ The agent can read only the inputs and the outline of its own run, and can write
 `demo_failures.py` breaks a copy of a finished outline on purpose. It is kept apart from the real run: every case gets its own folder, `workspace/runs/demo-<case>-<time>/`, with a `demo_report.json` that says what was injected, what the checks found, what changed and how it ended. An outline that already has defects is refused.
 
 ```bash
-.venv/bin/python demo_failures.py path          --spec <outline.json>   # output names outside the folder; no model, no cost
-.venv/bin/python demo_failures.py missing-level --spec <outline.json>   # paid: the agent writes the level again
-.venv/bin/python demo_failures.py crowded       --spec <outline.json>   # paid: the agent shortens the crowded slide
+.venv/bin/python demo_failures.py path          --spec final/outline.json   # output names outside the folder; no model, no cost
+.venv/bin/python demo_failures.py missing-level --spec final/outline.json   # paid: the agent writes the level again
+.venv/bin/python demo_failures.py crowded       --spec final/outline.json   # paid: the agent shortens the crowded slide
 ```
 
 What was changed between the real runs, and why, is in [changes.md](changes.md).
@@ -82,13 +106,15 @@ What was changed between the real runs, and why, is in [changes.md](changes.md).
 ## Build and check without an LLM
 
 ```bash
-.venv/bin/python rebuild.py --spec <outline.json> --out rebuilt                 # PPTX + check report
-.venv/bin/python rebuild.py --spec <outline.json> --out rebuilt --pdf --images  # also PDF and PNG (LibreOffice)
+.venv/bin/python rebuild.py --spec final/outline.json --out rebuilt                 # PPTX + check report
+.venv/bin/python rebuild.py --spec final/outline.json --out rebuilt --pdf --images  # also PDF and PNG (LibreOffice)
 ```
 
 Paths are relative to this folder. Every build creates a new version (`deck_v1.pptx`, `deck_v2.pptx`, ...) next to the exact spec it was built from (`.spec.json`) and its check report (`.report.json`). The exit code is 0 only when every check passed.
 
-Until the real deck exists, a small sample shows every slide template. It is a test fixture, not a generated deck, so the coverage checks are skipped and reported as skipped:
+`final/deck.pdf` was exported from `final/deck.pptx` in this way (`--pdf`), with LibreOffice 26.8.3 and without any other editing. `tests/test_submission.py` checks that every page of the PDF has the same letters and digits, in the same numbers, as its slide.
+
+A small sample shows every slide template. It is a test fixture, not a generated deck, so the coverage checks are skipped and reported as skipped:
 
 ```bash
 .venv/bin/python rebuild.py --spec tests/fixtures/sample_spec.json --name sample.pptx --sample --pdf
@@ -124,6 +150,8 @@ Minimum font sizes, fixed in advance: title 28 pt, body 18 pt, code, table and s
 ### Known limitations
 
 - **Text fit is an estimate**, based on font widths and a line height measured from a rendered PDF. It is conservative, but it does not replace looking at the rendered slides.
+- **The checks do not judge the content.** They cannot tell whether an explanation is right or well written. The review found such errors in a deck that had passed (see [changes.md](changes.md)).
+- **A new agent run gives a different deck.** The model is not deterministic, so only the build from the outline is repeatable.
 - **Running the slide code is contained, but it is not a security sandbox.** Examples run in a separate process without API keys, in a temporary folder, with time and output limits and an import allowlist. A Python audit hook blocks files outside that folder (except reading the Python installation), network connections and new processes. Memory is not limited, and code written on purpose to escape could succeed.
 - **Fonts.** Hebrew text uses Assistant (SIL Open Font License, copy in `deckgen/fonts/`). Microsoft 365 downloads it automatically; other viewers may replace it, so the size estimate also leaves room for Arial. The PDF export loads the bundled files without installing them. LibreOffice replaces Courier New with Liberation Mono, which has the same widths.
 

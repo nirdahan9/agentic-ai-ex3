@@ -115,3 +115,7 @@ Note 17 of the review used the short name of level 4, so the agent shortened the
 - Changed directly, at our request, in a copy of the outline of `20261222-182429`: `open-03`, label of the fourth layer, "מסגרת עבודה" to "מסגרת עבודה לסוכן". Nothing else.
 - `rebuild.py` then built the whole deck again from that outline, without a model. All the checks passed, and a comparison of the texts and notes of both decks shows only this difference.
 - The result, `manual-20261222-open-03-label`, is the final deck. The failure demos ran on the outline before this change of one label.
+
+## Visual review of the final deck
+
+The deck was exported to PDF and rendered. All 22 pages were looked at with an AI coding assistant for cut text, overlaps, mixed Hebrew and English, brackets, numbers, tables and Python indentation, and no defect was found. We then opened the final PPTX in PowerPoint, checked it and approved it.

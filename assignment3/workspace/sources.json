@@ -1,0 +1,130 @@
+{
+  "sources": [
+    {
+      "id": "LAB1",
+      "title": "Lab 1 - The four levels and the building blocks",
+      "url": "https://github.com/ed-donner/agents/blob/f940128bf4bd671159a85ff9cdecb18faebbe300/4_langchain_langgraph/1_lab1.ipynb",
+      "type": "course lab",
+      "checked": "2026-12-22",
+      "excerpt": "sources/lab1.md",
+      "license": "MIT, Copyright (c) 2025 Ed Donner (see sources/LICENSE-ed-donner-agents.txt)"
+    },
+    {
+      "id": "LAB2",
+      "title": "Lab 2 - LangGraph",
+      "url": "https://github.com/ed-donner/agents/blob/f940128bf4bd671159a85ff9cdecb18faebbe300/4_langchain_langgraph/2_lab2.ipynb",
+      "type": "course lab",
+      "checked": "2026-12-22",
+      "excerpt": "sources/lab2.md",
+      "license": "MIT, Copyright (c) 2025 Ed Donner (see sources/LICENSE-ed-donner-agents.txt)"
+    },
+    {
+      "id": "LAB3",
+      "title": "Lab 3 - create_agent",
+      "url": "https://github.com/ed-donner/agents/blob/f940128bf4bd671159a85ff9cdecb18faebbe300/4_langchain_langgraph/3_lab3.ipynb",
+      "type": "course lab",
+      "checked": "2026-12-22",
+      "excerpt": "sources/lab3.md",
+      "license": "MIT, Copyright (c) 2025 Ed Donner (see sources/LICENSE-ed-donner-agents.txt)"
+    },
+    {
+      "id": "LAB4",
+      "title": "Lab 4 - Deep Agents",
+      "url": "https://github.com/ed-donner/agents/blob/f940128bf4bd671159a85ff9cdecb18faebbe300/4_langchain_langgraph/4_lab4.ipynb",
+      "type": "course lab",
+      "checked": "2026-12-22",
+      "excerpt": "sources/lab4.md",
+      "license": "MIT, Copyright (c) 2025 Ed Donner (see sources/LICENSE-ed-donner-agents.txt)"
+    },
+    {
+      "id": "SLIDE_KIT",
+      "title": "slide_kit.py - the one-slide template of Lab 4",
+      "url": "https://github.com/ed-donner/agents/blob/f940128bf4bd671159a85ff9cdecb18faebbe300/4_langchain_langgraph/slide_kit.py",
+      "type": "course code",
+      "checked": "2026-12-22",
+      "excerpt": null,
+      "license": "MIT, Copyright (c) 2025 Ed Donner (see sources/LICENSE-ed-donner-agents.txt)"
+    },
+    {
+      "id": "FLEET_SKILL",
+      "title": "fleet-slide SKILL.md - the original one-slide Skill",
+      "url": "https://github.com/ed-donner/agents/blob/f940128bf4bd671159a85ff9cdecb18faebbe300/4_langchain_langgraph/sandbox/skills/fleet-slide/SKILL.md",
+      "type": "course code",
+      "checked": "2026-12-22",
+      "excerpt": null,
+      "license": "MIT, Copyright (c) 2025 Ed Donner (see sources/LICENSE-ed-donner-agents.txt)"
+    },
+    {
+      "id": "DOC_MODELS",
+      "title": "LangChain - Models",
+      "url": "https://docs.langchain.com/oss/python/langchain/models",
+      "type": "official documentation",
+      "checked": "2026-12-22",
+      "excerpt": "sources/doc_models.md"
+    },
+    {
+      "id": "DOC_TOOLS",
+      "title": "LangChain - Tools",
+      "url": "https://docs.langchain.com/oss/python/langchain/tools",
+      "type": "official documentation",
+      "checked": "2026-12-22",
+      "excerpt": "sources/doc_tools.md"
+    },
+    {
+      "id": "DOC_GRAPH",
+      "title": "LangGraph - Graph API",
+      "url": "https://docs.langchain.com/oss/python/langgraph/graph-api",
+      "type": "official documentation",
+      "checked": "2026-12-22",
+      "excerpt": "sources/doc_graph.md"
+    },
+    {
+      "id": "DOC_AGENTS",
+      "title": "LangChain - Agents",
+      "url": "https://docs.langchain.com/oss/python/langchain/agents",
+      "type": "official documentation",
+      "checked": "2026-12-22",
+      "excerpt": "sources/doc_agents.md"
+    },
+    {
+      "id": "DOC_MIDDLEWARE",
+      "title": "LangChain - Prebuilt middleware",
+      "url": "https://docs.langchain.com/oss/python/langchain/middleware/built-in",
+      "type": "official documentation",
+      "checked": "2026-12-22",
+      "excerpt": "sources/doc_middleware.md"
+    },
+    {
+      "id": "DOC_DEEPAGENTS",
+      "title": "Deep Agents - Overview",
+      "url": "https://docs.langchain.com/oss/python/deepagents/overview",
+      "type": "official documentation",
+      "checked": "2026-12-22",
+      "excerpt": "sources/doc_deepagents.md"
+    },
+    {
+      "id": "DOC_SKILLS",
+      "title": "Deep Agents - Skills",
+      "url": "https://docs.langchain.com/oss/python/deepagents/skills",
+      "type": "official documentation",
+      "checked": "2026-12-22",
+      "excerpt": "sources/doc_skills.md"
+    },
+    {
+      "id": "DOC_BACKENDS",
+      "title": "Deep Agents - Backends",
+      "url": "https://docs.langchain.com/oss/python/deepagents/backends",
+      "type": "official documentation",
+      "checked": "2026-12-22",
+      "excerpt": "sources/doc_backends.md"
+    },
+    {
+      "id": "DOC_PPTX",
+      "title": "python-pptx documentation",
+      "url": "https://python-pptx.readthedocs.io/en/latest/",
+      "type": "official documentation",
+      "checked": "2026-12-22",
+      "excerpt": null
+    }
+  ]
+}

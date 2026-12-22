@@ -1,0 +1,6 @@
+[
+  {"id": "AI101", "title": "Intro to AI Agents", "topics": ["agents", "tools"], "hours": 24, "prerequisites": []},
+  {"id": "PY110", "title": "Python Foundations", "topics": ["python", "testing"], "hours": 30, "prerequisites": []},
+  {"id": "LG201", "title": "Workflows with LangGraph", "topics": ["graphs", "state", "agents"], "hours": 28, "prerequisites": ["AI101", "PY110"]},
+  {"id": "DA301", "title": "Deep Agents in Practice", "topics": ["planning", "skills", "agents"], "hours": 32, "prerequisites": ["LG201"]}
+]

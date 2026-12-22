@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 from conftest import PROJECT, find
@@ -142,6 +143,38 @@ def test_spec_and_report_files_are_never_overwritten(workspace, write_spec, outl
     assert not (folder / "deck_v1.pptx").exists() and not (folder / "deck_v2.pptx").exists()
 
 
+def test_a_table_row_with_too_many_cells_is_reported_with_the_other_defects(workspace, write_spec, outline):
+    table = next(slide for slide in outline["slides"] if slide["kind"] == "table")
+    table["content"]["rows"][0].append("עוד תא")
+    outline["slides"][1]["source_ids"] = ["NOPE"]
+    result = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")
+    assert result["status"] == "invalid_spec"
+    assert any("cells" in item for item in result["failed"]) and any("NOPE" in item for item in result["failed"])
+    assert any("the layout was not checked" in item for item in result["failed"])
+
+
+def test_a_saved_deck_is_reported_when_its_report_cannot_be_written(workspace, write_spec, outline, monkeypatch):
+    write_text = Path.write_text
+
+    def full_disk(path, *args, **kwargs):
+        if path.name.endswith(".report.json"):
+            raise OSError("disk full")
+        return write_text(path, *args, **kwargs)
+
+    spec = write_spec(outline)
+    monkeypatch.setattr(Path, "write_text", full_disk)
+    result = build_deck(spec, "deck.pptx", workspace, "runs")
+    assert result["status"] == "failed_checks" and (workspace / result["path"]).stat().st_size > 10_000
+    assert any("report was not saved" in item for item in result["failed"])
+
+
+def test_a_crash_in_the_checks_of_a_saved_deck_is_a_failed_check(workspace, write_spec, outline, monkeypatch):
+    monkeypatch.setattr("deckgen.builder.check_pptx", lambda *args: 1 / 0)
+    result = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")
+    assert result["status"] == "failed_checks" and (workspace / result["path"]).is_file()
+    assert any("ZeroDivisionError" in item for item in result["failed"])
+
+
 def test_errors_do_not_contain_local_folders(workspace, write_spec, outline):
     (workspace / "sources.json").unlink()
     result = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")
@@ -156,3 +189,15 @@ def test_file_metadata_and_size(workspace, write_spec, outline):
     assert "type" not in prs.element.sldSz.attrib
     layout_title = prs.slide_layouts[5].placeholders[0]
     assert layout_title.left + layout_title.width <= prs.slide_width
+
+
+def test_a_rejected_outline_reports_its_layout_defects_too(workspace, write_spec, outline):
+    """One report names everything, so one repair can fix everything."""
+    outline["slides"] = [slide for slide in outline["slides"] if slide["section"] != "harness"]
+    code = next(slide for slide in outline["slides"] if slide["id"] == "agent-mechanism")
+    code["content"]["api"] = "x = '" + "a" * 60 + "'"
+    result = build_deck(write_spec(outline), "deck.pptx", workspace, "runs")
+    assert result["status"] == "invalid_spec" and result["path"] is None
+    assert any("level 'harness' is missing" in item for item in result["failed"])
+    assert any("line 1 has 66 characters and at most" in item for item in result["failed"])
+    assert not list((workspace).rglob("*.pptx"))

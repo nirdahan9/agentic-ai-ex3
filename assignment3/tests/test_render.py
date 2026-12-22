@@ -43,3 +43,10 @@ def test_images_are_made_for_every_page(workspace, write_spec, tmp_path):
     to_pdf(workspace / result["path"], tmp_path / "s.pdf")
     images = to_images(tmp_path / "s.pdf", tmp_path / "images", scale=0.3)
     assert len(images) == len(SAMPLE["slides"]) and all(path.stat().st_size > 0 for path in images)
+
+
+def test_the_pdf_uses_the_font_of_the_deck(workspace, write_spec, tmp_path):
+    result = build_deck(write_spec(SAMPLE), "sample.pptx", workspace, "runs", coverage=False)
+    to_pdf(workspace / result["path"], tmp_path / "s.pdf")
+    content = (tmp_path / "s.pdf").read_bytes()
+    assert b"+Assistant-Regular" in content and b"+Assistant-Bold" in content and b"Arial" not in content

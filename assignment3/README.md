@@ -1,6 +1,6 @@
 # Assignment 3: Deep Agent deck generator
 
-Work in progress. The run commands and known limitations are added as the parts are built.
+Work in progress: the final deck, the notebook and the evidence of the full run are added in the next stages.
 
 ## Setup
 
@@ -37,6 +37,33 @@ The library versions are the ones of the course environment; nothing was upgrade
 | pypdfium2 (renders the PDF to images) | 5.2.0 |
 | pytest, pytest-xdist (tests) | 9.2.0, 3.9.0 |
 
+## Run the agent (paid)
+
+```bash
+.venv/bin/python run_agent.py --sample   # small trial: five slides, without the coverage checks
+.venv/bin/python run_agent.py            # the full deck from workspace/brief.json
+```
+
+One Deep Agent reads the brief and the Skill, writes `outline.json` and calls `build_deck`. Each run gets a new folder, `workspace/runs/<time>/`, with the outline, every deck version, a report per round (`rounds/`), the run report and a sanitized log (`trace.jsonl`).
+
+| Done by the model | Done by code |
+|---|---|
+| Content, outline, notes, repairs | Folders and permissions, validation, building, checks, limits, reports, final status |
+
+| Limit | Value | When it is reached |
+|---|---|---|
+| Attempts before the first deck | 3 | `no_valid_outline`, or `build_failed` after a technical error |
+| Repair rounds after the first deck | 2 | `failed_after_repairs` |
+| Model calls | 40 | `model_call_limit` |
+| Time | 20 minutes, checked before every model call (one call can take up to 15 minutes, and the client may repeat it once after a network or server error) | `time_limit` |
+| Estimated cost | $2, checked before every model call; only for models with a price in `trace.py` (`gpt-5.4`) | `cost_limit` |
+
+Other endings are `passed`, `agent_stopped` (the agent gave up; code reminds it at most twice), `agent_error` and `interrupted`. Every ending except `passed` lists the remaining defects. A defect counts as fixed only when its check ran again and passed in the same place; otherwise the report lists it under `not_confirmed_as_fixed`. There is no evaluator model. deepagents would summarize a very long conversation with extra calls that are not counted; with `gpt-5.4` this starts at about 890,000 tokens in one conversation, which costs more than the default limit.
+
+`skill_evidence` in the run report shows whether the agent read the whole Skill before it wrote the outline, and how many slides follow two rules that appear only in the Skill (the slide IDs and the opening of the transitions). The exact outline of a deck that passed is its `.spec.json` file. After the last build the agent gets at most two more model calls to sum up, and its tools are refused. Its summary is stored apart and never affects the status.
+
+The agent can read only the inputs and the outline of its own run, and can write only that outline. Files whose names start with a dot can be neither opened nor created. It has no shell and cannot see earlier runs.
+
 ## Build and check without an LLM
 
 ```bash
@@ -59,6 +86,7 @@ Until the real deck exists, a small sample shows every slide template. It is a t
 | `schema.py` | Contracts of the brief and the outline (Pydantic); unknown or missing fields are rejected |
 | `paths.py` | Keeps the input and output of our tools inside the working folder |
 | `slides.py`, `text.py` | Slide templates; mixed Hebrew/English text and the size estimate |
+| `agent.py`, `control.py`, `trace.py` | The Deep Agent; the bounded build loop with a report per round; the log and the limits |
 | `builder.py` | `build_deck`: one Presentation, saved once, reopened and checked |
 | `checks.py` | Acceptance checks |
 | `examples.py` | Syntax check and local execution of the code shown on the slides |
@@ -82,12 +110,14 @@ Minimum font sizes, fixed in advance: title 28 pt, body 18 pt, code, table and s
 
 - **Text fit is an estimate**, based on font widths and a line height measured from a rendered PDF. It is conservative, but it does not replace looking at the rendered slides.
 - **Running the slide code is contained, but it is not a security sandbox.** Examples run in a separate process without API keys, in a temporary folder, with time and output limits and an import allowlist. A Python audit hook blocks files outside that folder (except reading the Python installation), network connections and new processes. Memory is not limited, and code written on purpose to escape could succeed.
-- **LibreOffice replaces Arial and Courier New** with Liberation fonts, whose Hebrew letters have slightly different widths. Line breaks in the PDF can differ from PowerPoint.
+- **Fonts.** Hebrew text uses Assistant (SIL Open Font License, copy in `deckgen/fonts/`). Microsoft 365 downloads it automatically; other viewers may replace it, so the size estimate also leaves room for Arial. The PDF export loads the bundled files without installing them. LibreOffice replaces Courier New with Liberation Mono, which has the same widths.
 
 ## Prepared inputs
 
 | File | Content |
 |---|---|
+| `workspace/brief.json` | The brief: audience, goals, shared scenario, presenters, language, slide count and allowed sources |
+| `workspace/skills/four-levels-he-deck/` | The Skill the agent reads: process, deck structure, templates, density, fonts, checks and repair; the outline format is in its `references/` |
 | `workspace/sources.json` | Source ID, title, URL, type and check date of every allowed source |
 | `workspace/sources/` | Verbatim excerpts of the course labs and the official documentation, collected in advance for the agent |
 | `workspace/catalog.json` | Fictional course catalog, the shared data of the "course assistant" scenario |

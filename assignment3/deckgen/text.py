@@ -23,9 +23,10 @@ _SPAN = re.compile(
     r")"
 )
 
+# The wider of Assistant and Arial for every character: the text also fits where Assistant is replaced
 _WIDTHS = json.loads((Path(__file__).parent / "font_widths.json").read_text(encoding="utf-8"))
 MONO_WIDTH = 0.6002  # Courier New and Liberation Mono advance width, in em
-LINE_HEIGHT = 1.2  # single spacing, measured from the rendered PDF (tests/test_render.py)
+LINE_HEIGHT = 1.2  # of the font size; set on every paragraph and confirmed in a rendered PDF (tests/test_render.py)
 SAFETY = 1.03
 
 

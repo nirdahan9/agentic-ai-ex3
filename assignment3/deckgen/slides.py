@@ -32,7 +32,7 @@ CODE_KEYWORD = RGBColor(0x5F, 0xE0, 0xCE)
 CODE_STRING = RGBColor(0xFF, 0xD4, 0x8A)
 CODE_COMMENT = RGBColor(0xA9, 0xB8, 0xC8)
 
-HEBREW_FONT, CODE_FONT = "Arial", "Courier New"
+HEBREW_FONT, CODE_FONT = "Assistant", "Courier New"  # Assistant: OFL, a cloud font of Microsoft 365
 SLIDE_W, SLIDE_H = 13.333, 7.5
 LEFT, WIDTH = 0.5, 12.333
 TOP, BOTTOM = 1.5, 6.75  # content area
@@ -76,14 +76,14 @@ def _style(run, size, color, bold=False, font=HEBREW_FONT, lang="he-IL"):
         properties.append(element)
 
 
-def _direction(paragraph, rtl):
+def _direction(paragraph, rtl, size):
     paragraph.alignment = PP_ALIGN.RIGHT if rtl else PP_ALIGN.LEFT
     paragraph._p.get_or_add_pPr().set("rtl", "1" if rtl else "0")
-    paragraph.line_spacing = 1.0
+    paragraph.line_spacing = Pt(size * LINE_HEIGHT)  # fixed, so a replaced font cannot change the layout
 
 
 def _hebrew(paragraph, text, size, color=NAVY, bold=False, code_color=TEAL_DARK):
-    _direction(paragraph, rtl=True)
+    _direction(paragraph, True, size)
     for piece, is_code in spans(text):
         run = paragraph.add_run()
         run.text = piece
@@ -186,7 +186,7 @@ def _code(slide, name, left, top, width, height, code, highlight=True):
     lines, colors = _code_colors(code) if highlight else (code.split("\n"), None)
     for index, line in enumerate(lines):
         paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
-        _direction(paragraph, rtl=False)
+        _direction(paragraph, False, size)
         start = 0
         while start < len(line):
             color, end = colors[index][start] if colors else CODE_TEXT, start + 1
@@ -305,7 +305,7 @@ def _white(slide, name, left, middle, width, height, text, size, bold):
 
 
 def _flow(slide, items):
-    per_row = len(items) if len(items) <= 4 else (len(items) + 1) // 2
+    per_row = len(items) if len(items) <= 3 else (len(items) + 1) // 2
     row_count = (len(items) + per_row - 1) // per_row
     gap, row_gap = 0.55, 0.35
     width = (WIDTH - gap * (per_row - 1)) / per_row
@@ -337,7 +337,7 @@ def _sources(slide, content, context):
         )
         box.name = f"source-{index}"
         paragraph = _frame(box).paragraphs[0]
-        _direction(paragraph, rtl=False)
+        _direction(paragraph, False, SOURCE_PT)
         tag, title = paragraph.add_run(), paragraph.add_run()
         tag.text = f"[{source_id}] "
         _style(tag, SOURCE_PT, TEAL_DARK, True, lang="en-US")
@@ -389,7 +389,7 @@ def add_slide(prs, spec, number, context):
         box = slide.shapes.add_textbox(Inches(LEFT), Inches(6.95), Inches(6.3), Inches(0.3))
         box.name = "footer-number"
         paragraph = _frame(box).paragraphs[0]
-        _direction(paragraph, rtl=False)
+        _direction(paragraph, False, FOOTER_PT)
         run = paragraph.add_run()
         run.text = footer_number(spec, number)
         _style(run, FOOTER_PT, SLATE, lang="en-US")

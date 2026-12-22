@@ -58,6 +58,7 @@ LOCAL = {
     "async def f(): return 1\nprint(await f())": "1",
     "from typing import TypedDict, get_type_hints\nclass S(TypedDict):\n    a: 'int'\nprint(get_type_hints(S))": "{'a': <class 'int'>}",
     "from pathlib import Path\nprint(Path.cwd())": "[local]",
+    "class Clock:\n    def now(self): return 5\nprint(Clock().now())": "5",
     "from datetime import date\ntoday = date(2026, 1, 2)\nprint(today)": "2026-01-02",
 }
 
@@ -74,6 +75,7 @@ def test_ordinary_local_examples_can_be_measured(single, code):
 
 
 UNSTABLE = [
+    "import random\nprint(random.Random().choice([1, 2]))",
     "import random\nprint(random.choice([1, 2]))",
     "from datetime import datetime\nprint(datetime.now())",
     "from datetime import date\nprint(date.today())",
@@ -271,3 +273,30 @@ def test_errors_do_not_contain_local_folders():
     succeeded, message = examples.run_program("from langchain_core.tools import nothing_here", CATALOG)
     assert not succeeded and "nothing_here" in message
     assert str(PROJECT) not in message
+
+
+@pytest.mark.parametrize(
+    "code, names",
+    [
+        ("@tool\ndef f(q: str) -> str:\n    return q", ["f"]),
+        ("@tool('find')\nasync def f(q: str) -> str:\n    ...", ["f"]),
+        ("@tool\ndef f(q: str) -> str:\n    'Find it.'\n    ...", []),
+        ("@tool(description='Find it.')\ndef f(q: str) -> str:\n    ...", []),
+        ("def f(q: str) -> str:\n    return q", []),
+    ],
+)
+def test_a_tool_needs_a_docstring_as_in_langchain(code, names):
+    assert examples.tools_without_description(code) == names
+    program = "from langchain_core.tools import tool\n" + code
+    if names:
+        with pytest.raises(ValueError, match="docstring"):
+            exec(program, {})
+    else:
+        exec(program, {})
+
+
+def test_a_tool_without_a_docstring_on_an_api_slide_is_a_defect(outline):
+    slide = next(slide for slide in outline["slides"] if slide["kind"] == "mechanism")
+    slide["content"]["api"] = "@tool\ndef search_catalog(q: str) -> str:\n    return q"
+    syntax = check_examples(Outline.model_validate(outline), CATALOG)[0]
+    assert not syntax.passed and "needs a docstring" in syntax.details[0]

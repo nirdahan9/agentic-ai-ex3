@@ -64,6 +64,20 @@ def syntax_error(code: str) -> str | None:
     return None
 
 
+def tools_without_description(code: str) -> list[str]:
+    """Functions with `@tool` that LangChain refuses at definition time: no docstring and no description."""
+    names = []
+    for node in ast.walk(ast.parse(code)):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or ast.get_docstring(node):
+            continue
+        for decorator in node.decorator_list:
+            called = isinstance(decorator, ast.Call)
+            given = {keyword.arg for keyword in decorator.keywords} if called else set()
+            if getattr(decorator.func if called else decorator, "id", "") == "tool" and not given & {"description", "args_schema", None}:
+                names.append(node.name)
+    return names
+
+
 def unsafe_reason(code: str) -> str | None:
     """Why this program must not be executed, or None."""
     for node in ast.walk(ast.parse(code)):
@@ -102,17 +116,19 @@ def _names(program: str) -> set[str]:
 
 def changes_between_runs(program: str) -> str | None:
     """Why the output cannot be reproduced later, even if two runs in a row agree. None if no reason is known."""
-    imported, clock = set(), False
+    imported, clock, seeded = set(), False, False
     for node in ast.walk(ast.parse(program)):
         if isinstance(node, ast.Import):
             imported |= {alias.name for alias in node.names}
         elif isinstance(node, ast.ImportFrom):
             imported.add(node.module or "")
             clock |= node.module == "time" and bool({alias.name for alias in node.names} & CLOCK_FUNCTIONS)
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            owner = node.func.value.id if isinstance(node.func.value, ast.Name) else ""
-            clock |= node.func.attr in CLOCK_CALLS or (owner == "time" and node.func.attr in CLOCK_FUNCTIONS)
-    if "random" in imported and not _names(program) & {"seed", "Random"}:
+        elif isinstance(node, ast.Call):
+            owner, _, name = ast.unparse(node.func).rpartition(".")
+            seeded |= name in ("seed", "Random") and bool(node.args or node.keywords)
+            clock |= name in CLOCK_CALLS and owner.split(".")[-1] in ("date", "datetime")
+            clock |= owner == "time" and name in CLOCK_FUNCTIONS
+    if "random" in imported and not seeded:
         return "it uses random without a seed"
     return "it uses the current date or time" if clock else None
 
@@ -139,6 +155,8 @@ def _future_imports_first(program: str) -> str:
     except SyntaxError:
         return program + "\n"  # reported by the syntax check
     future = [node for node in body if isinstance(node, ast.ImportFrom) and node.module == "__future__"]
+    if any(other.lineno <= (node.end_lineno or 0) and other.end_lineno >= node.lineno for node in future for other in body if other is not node):
+        return program + "\n"  # shares a line with other code
     top = [" ".join(ast.unparse(node).split()) for node in future]
     for node in reversed(future):
         del lines[node.lineno - 1 : node.end_lineno]

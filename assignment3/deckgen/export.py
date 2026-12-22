@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+FONTS = Path(__file__).parent / "fonts"  # Assistant, so the PDF looks the same without installing it
 CANDIDATES = ("soffice", "libreoffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice")
 
 
@@ -26,6 +27,7 @@ def to_pdf(pptx: Path, pdf: Path, timeout: float = 180) -> dict:
     if soffice is None:
         raise ExportError("LibreOffice was not found")
     with tempfile.TemporaryDirectory(prefix="export-") as folder:
+        shutil.copytree(FONTS, Path(folder) / "profile" / "user" / "fonts")
         profile = (Path(folder) / "profile").as_uri()
         command = [soffice, f"-env:UserInstallation={profile}", "--headless", "--convert-to", "pdf", "--outdir", folder, str(pptx)]
         try:

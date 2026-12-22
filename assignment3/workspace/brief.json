@@ -1,0 +1,19 @@
+{
+  "audience": "סטודנטים בקורס Agentic AI שיודעים Python ומכירים קריאה בסיסית למודל, אבל חדשים ב-LangChain",
+  "goals": [
+    "להסביר מה כל אחת מארבע הרמות מוסיפה על קודמתה",
+    "לקרוא ולהבין דוגמת קוד קצרה בכל רמה",
+    "לבחור רמה מתאימה למשימה ולנמק את הבחירה",
+    "להבחין בין מה שהספרייה עושה לבין מה שנשאר באחריות המפתח"
+  ],
+  "scenario": "עוזר קורס שעונה על שאלות מתוך קטלוג מקומי (catalog.json) בעזרת הכלי search_catalog; ברמה הרביעית הוא מכין גם מדריך לימוד",
+  "presenters": ["ניר דהן", "ליאב צרפתי", "עדן מלכה"],
+  "language": "he",
+  "slide_count_min": 20,
+  "slide_count_max": 24,
+  "allowed_sources": [
+    "LAB1", "LAB2", "LAB3", "LAB4", "SLIDE_KIT", "FLEET_SKILL",
+    "DOC_MODELS", "DOC_TOOLS", "DOC_GRAPH", "DOC_AGENTS", "DOC_MIDDLEWARE",
+    "DOC_DEEPAGENTS", "DOC_SKILLS", "DOC_BACKENDS", "DOC_PPTX"
+  ]
+}

@@ -128,7 +128,7 @@ def test_line_breaks_are_rejected_in_text_and_normalized_in_code(outline):
 
 
 def test_brief_range():
-    brief = {"audience": "a", "goals": ["b"], "scenario": "c", "language": "he", "allowed_sources": ["LAB1"]}
+    brief = {"audience": "a", "goals": ["b"], "scenario": "c", "language": "he", "allowed_sources": ["LAB1"], "presenters": ["x"]}
     Brief.model_validate({**brief, "slide_count_min": 20, "slide_count_max": 24})
     with pytest.raises(ValidationError):
         Brief.model_validate({**brief, "slide_count_min": 24, "slide_count_max": 20})

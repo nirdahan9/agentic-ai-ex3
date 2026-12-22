@@ -12,7 +12,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Inches
 from pydantic import ValidationError
 
-from .checks import Check, check_examples, check_outline, check_pptx
+from .checks import Check, check_layout, check_examples, check_outline, check_pptx
 from .paths import PathRejected, check_output_name, redact, resolve_input, resolve_output_dir
 from .schema import Outline, Source, SourceList
 from .slides import SLIDE_H, SLIDE_W, add_slide
@@ -125,20 +125,32 @@ def build_deck(
         spec_file = resolve_input(root, spec_path)
         raw = spec_file.read_bytes()
         outline, checks = validate_spec(raw, workspace, coverage)
-        if outline is None or not all(check.passed for check in checks):
+        if outline is None:
             return _finish(result, "invalid_spec", checks)
         sources = load_sources(workspace)
+        if not all(check.passed for check in checks):  # nothing is saved, but the layout defects are reported too
+            try:
+                checks += check_layout(render(outline, sources), outline)
+            except Exception:  # some rejected outlines cannot be drawn, such as a table row with too many cells
+                detail = "the slides cannot be drawn before the other defects are fixed, so the layout was not checked"
+                checks.append(Check(group="layout", name="drawn", passed=False, details=[detail]))
+            return _finish(result, "invalid_spec", checks)
         content = render(outline, sources)
         folder = resolve_output_dir(root, output_dir)
         version, path = _reserve(folder, stem)
     except PathRejected as error:
         return {**result, "status": "rejected_path", "failed": [f"path: {error}"]}
     except Exception as error:
-        return {**result, "status": "build_error", "failed": [redact(f"{type(error).__name__}: {error}", root, workspace)]}
+        return {**result, "status": "build_error", "failed": [redact(f"build: {type(error).__name__}: {error}", root, workspace)]}
 
-    path.write_bytes(content)
     path.with_suffix(".spec.json").write_bytes(raw)
-    checks += check_pptx(path, outline, sources)
+    path.write_bytes(content)
+    try:
+        checks += check_pptx(path, outline, sources)
+        stopped = []
+    except Exception as error:  # the deck exists, so this is a failed check of that deck
+        stopped = [redact(f"the checks of the saved file stopped: {type(error).__name__}: {error}", root, workspace)]
+    checks.append(Check(group="file", name="checks_completed", passed=not stopped, details=stopped))
     result.update(
         path=path.relative_to(root.resolve()).as_posix(),
         slide_count=_count_slides(path),
@@ -146,7 +158,11 @@ def build_deck(
         sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
     )
     result = _finish(result, "passed" if all(check.passed for check in checks) else "failed_checks", checks)
-    path.with_suffix(".report.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    try:
+        path.with_suffix(".report.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError as error:  # the deck is saved, so its path and its checks must not get lost
+        checks.append(Check(group="file", name="report_written", passed=False, details=[f"the report was not saved: {type(error).__name__}"]))
+        result = _finish(result, "failed_checks", checks)
     return result
 
 

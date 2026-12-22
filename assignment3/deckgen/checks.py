@@ -4,6 +4,7 @@
 saved and reopened, and compares it with the spec. A model's opinion is never an input here.
 """
 
+import io
 import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +20,7 @@ from pydantic import BaseModel
 from . import examples
 from .schema import LEVELS, Outline, Source
 from .slides import CODE_FONT, FIXED_LABELS, HEBREW_FONT, ORIGIN_LABELS, OUTPUT_LABELS, SECTION_LABELS, footer_number
-from .text import HEBREW, LINE_HEIGHT, lines_needed, plain
+from .text import HEBREW, LINE_HEIGHT, MONO_WIDTH, SAFETY, lines_needed, plain
 
 MIN_SLIDES, MAX_SLIDES = 20, 24
 MIN_LEVEL_SLIDES = 3
@@ -56,10 +57,11 @@ class Check(BaseModel):
     passed: bool
     details: list[str] = []
     info: str = ""
+    not_checked: list[str] = []  # slides that this check had to skip because of another defect
 
 
-def _check(group: str, name: str, problems: list[str], info: str = "") -> Check:
-    return Check(group=group, name=name, passed=not problems, details=problems, info=info)
+def _check(group: str, name: str, problems: list[str], info: str = "", not_checked: list[str] | None = None) -> Check:
+    return Check(group=group, name=name, passed=not problems, details=problems, info=info, not_checked=not_checked or [])
 
 
 def leftover(text: str, code: bool = False) -> str | None:
@@ -181,21 +183,26 @@ def _completeness(outline: Outline, sources: dict[str, Source]) -> list[Check]:
 
 def check_examples(outline: Outline, catalog: Path) -> list[Check]:
     """Syntax of all the code; execution of every example that can run locally with a stable output."""
-    syntax, runs, programs, skipped = [], [], [], []
+    syntax, runs, programs, skipped, not_run = [], [], [], [], []
     for slide in outline.slides:
         parts = {"mechanism": ["api"], "code": ["code", "input"]}.get(slide.kind, [])
         broken = [(part, error) for part in parts if (error := examples.syntax_error(getattr(slide.content, part)))]
         syntax += [f"{slide.id}: {part}: {error}" for part, error in broken]
+        for part in set(parts) - {part for part, _ in broken}:
+            for name in examples.tools_without_description(getattr(slide.content, part)):
+                syntax.append(f"{slide.id}: {part}: the @tool function {name} needs a docstring; LangChain refuses it without one")
         if slide.kind != "code":
             continue
         try:
             program = examples.assemble(outline, slide.id)
         except ValueError as error:
             syntax.append(f"{slide.id}: {error}")
+            not_run.append(slide.id)
             continue
         if len(set(slide.content.depends_on)) != len(slide.content.depends_on):
             syntax.append(f"{slide.id}: depends_on repeats a slide")
         if broken:
+            not_run.append(slide.id)
             continue
         measured = slide.content.output_kind == "measured"
         if error := examples.syntax_error(program):
@@ -218,7 +225,7 @@ def check_examples(outline: Outline, catalog: Path) -> list[Check]:
     measured = sum(slide.content.output_kind == "measured" for slide, _ in programs)
     info = f"{measured} measured examples executed; {len(skipped)} illustrations accepted without a measured output"
     info += f" ({'; '.join(skipped)})" if skipped else ""
-    return [_check("completeness", "code_syntax", syntax), _check("completeness", "measured_examples", runs, info)]
+    return [_check("completeness", "code_syntax", syntax), _check("completeness", "measured_examples", runs, info, not_run)]
 
 
 def _run_example(slide, program: str, catalog: Path) -> tuple[str | None, str | None]:
@@ -302,13 +309,16 @@ def _overflow(shape) -> str | None:
     frame = shape.text_frame
     width = Emu(shape.width - frame.margin_left - frame.margin_right).pt
     available = Emu(shape.height - frame.margin_top - frame.margin_bottom).pt
+    if _role(shape.name) == "code":  # first: a long line also makes the text higher, and the fix is different
+        for number, paragraph in enumerate(frame.paragraphs, 1):
+            runs = list(_runs(paragraph))
+            if lines_needed(runs, width) > 1:
+                fits = int(width / (runs[0][1] * MONO_WIDTH * SAFETY))
+                return f"line {number} has {len(paragraph.text)} characters and at most {fits} fit; split it inside parentheses, or shorten it"
     needed = _height(frame.paragraphs, width)
     if needed > available + 1:
-        return f"the text needs about {needed / 72:.1f} in of height and has {available / 72:.1f} in"
-    if _role(shape.name) == "code":
-        for paragraph in frame.paragraphs:
-            if lines_needed(list(_runs(paragraph)), width) > 1:
-                return f"a code line is too long for its panel ({len(paragraph.text)} characters)"
+        lines = f" ({len(frame.paragraphs)} lines; use fewer)" if _role(shape.name) == "code" else "; shorten it"
+        return f"the text needs about {needed / 72:.1f} in of height and has {available / 72:.1f} in{lines}"
     return None
 
 
@@ -392,6 +402,12 @@ def check_pptx(path: Path, outline: Outline, sources: dict[str, Source]) -> list
     return checks + _layout(prs, slides, outline)
 
 
+def check_layout(content: bytes, outline: Outline) -> list[Check]:
+    """The layout checks of a deck that was not saved, so one report can name all the defects of a rejected outline."""
+    prs = Presentation(io.BytesIO(content))
+    return _layout(prs, list(prs.slides), outline)
+
+
 def _layout(prs, slides, outline: Outline) -> list[Check]:
     bounds, overlap, overflow, direction, fonts = [], [], [], [], []
     for slide, spec in zip(slides, outline.slides):
@@ -440,6 +456,7 @@ def _layout(prs, slides, outline: Outline) -> list[Check]:
                     overlap.append(f"{spec.id}: {first.name} and {second.name} overlap")
     unique = lambda items: list(dict.fromkeys(items))  # noqa: E731
     return [
+        _check("layout", "drawn", []),
         _check("layout", "within_bounds", unique(bounds)),
         _check("layout", "no_overlap", unique(overlap)),
         _check("layout", "text_fits", unique(overflow)),

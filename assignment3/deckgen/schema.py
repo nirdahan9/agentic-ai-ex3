@@ -200,6 +200,7 @@ class Brief(Strict):
     slide_count_min: int = Field(ge=20, le=24)
     slide_count_max: int = Field(ge=20, le=24)
     allowed_sources: list[Text] = Field(min_length=1)
+    presenters: list[Text] = Field(min_length=1, description="Names for the title slide")
 
     @model_validator(mode="after")
     def _range(self):
